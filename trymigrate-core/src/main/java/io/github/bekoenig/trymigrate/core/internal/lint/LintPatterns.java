@@ -3,6 +3,7 @@ package io.github.bekoenig.trymigrate.core.internal.lint;
 import schemacrawler.tools.lint.Lint;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -26,5 +27,17 @@ public class LintPatterns {
 
     public Stream<Lint<? extends Serializable>> dropMatching(Stream<Lint<? extends Serializable>> lints) {
         return lints.filter(this::notMatches);
+    }
+
+    public LintPatterns plus(LintPatterns other) {
+        if (lintPatterns.isEmpty()) {
+            return other;
+        }
+        if (other.lintPatterns.isEmpty()) {
+            return this;
+        }
+        List<LintPattern> merged = new ArrayList<>(lintPatterns);
+        merged.addAll(other.lintPatterns);
+        return new LintPatterns(merged);
     }
 }

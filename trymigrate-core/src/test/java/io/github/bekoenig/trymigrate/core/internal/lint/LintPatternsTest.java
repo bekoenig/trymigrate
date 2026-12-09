@@ -41,6 +41,36 @@ class LintPatternsTest {
     }
 
     @Test
+    @DisplayName("GIVEN two pattern sets WHEN combining THEN match the union of both")
+    void shouldCombinePatterns() {
+        // GIVEN
+        LintPatterns left = new LintPatterns(List.of(
+                new LintPattern("a.b.c.SomeLinter", "SCHEMA.TABLE0")));
+        LintPatterns right = new LintPatterns(List.of(
+                new LintPattern("a.b.c.SomeOtherLinter", "SCHEMA.TABLE1")));
+
+        // WHEN
+        LintPatterns combined = left.plus(right);
+
+        // THEN
+        assertThat(combined.matches(mockLint("a.b.c.SomeLinter", "SCHEMA.TABLE0"))).isTrue();
+        assertThat(combined.matches(mockLint("a.b.c.SomeOtherLinter", "SCHEMA.TABLE1"))).isTrue();
+        assertThat(combined.matches(mockLint("a.b.c.Unknown", "SCHEMA.TABLE2"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("GIVEN an empty pattern set WHEN combining THEN keep the other set")
+    void shouldCombineWithEmpty() {
+        // GIVEN
+        LintPatterns patterns = new LintPatterns(List.of(
+                new LintPattern("a.b.c.SomeLinter", "SCHEMA.TABLE0")));
+
+        // WHEN / THEN
+        assertThat(LintPatterns.EMPTY.plus(patterns)).isSameAs(patterns);
+        assertThat(patterns.plus(LintPatterns.EMPTY)).isSameAs(patterns);
+    }
+
+    @Test
     @DisplayName("GIVEN a set of lint patterns WHEN dropping matching lints from a stream THEN only non-matching lints remain")
     void dropMatching() {
         // GIVEN

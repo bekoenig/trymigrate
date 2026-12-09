@@ -12,8 +12,12 @@ import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.platform.commons.support.AnnotationSupport;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class MigrateExecutor implements BeforeEachCallback {
 
@@ -42,12 +46,30 @@ public class MigrateExecutor implements BeforeEachCallback {
                         extensionContext.getRequiredTestMethod(), TrymigrateCleanBefore.class)
                 .isPresent();
 
-        LintPatterns suppressedLintPatterns = new LintPatterns(AnnotationSupport.findRepeatableAnnotations(
-                        extensionContext.getRequiredTestMethod(), TrymigrateSuppressLint.class).stream()
-                .map(x -> new LintPattern(x.linterId(), x.objectName())).toList());
+        List<TrymigrateSuppressLint> suppressions = AnnotationSupport.findRepeatableAnnotations(
+                extensionContext.getRequiredTestMethod(), TrymigrateSuppressLint.class);
+
+        LintPatterns allVersionLintPatterns = new LintPatterns(suppressions.stream()
+                .filter(x -> TrymigrateSuppressLint.ANY_VERSION.equals(x.version()))
+                .map(x -> new LintPattern(x.linterId(), x.objectName()))
+                .toList());
+
+        Map<MigrationVersion, List<LintPattern>> patternsByVersion = new HashMap<>();
+        suppressions.stream()
+                .filter(x -> !TrymigrateSuppressLint.ANY_VERSION.equals(x.version()))
+                .forEach(suppression -> patternsByVersion
+                        .computeIfAbsent(MigrationVersion.fromVersion(suppression.version()),
+                                key -> new ArrayList<>())
+                        .add(new LintPattern(suppression.linterId(), suppression.objectName())));
+
+        Map<MigrationVersion, LintPatterns> suppressedLintPatternsByVersion = patternsByVersion.entrySet()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey,
+                        entry -> new LintPatterns(entry.getValue())));
 
         StoreSupport.getMigrateProcessor(extensionContext)
-                .migrate(target, resources, cleanBefore, suppressedLintPatterns);
+                .migrate(target, resources, cleanBefore, allVersionLintPatterns,
+                        suppressedLintPatternsByVersion);
     }
 
 }

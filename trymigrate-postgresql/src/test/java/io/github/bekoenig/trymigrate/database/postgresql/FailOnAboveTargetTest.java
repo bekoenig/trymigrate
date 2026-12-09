@@ -17,6 +17,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -50,7 +51,7 @@ public class FailOnAboveTargetTest implements TestInstancePostProcessor {
         MigrationVersion target = MigrationVersion.fromVersion("1.0");
 
         // WHEN & THEN
-        assertThatThrownBy(() -> migrateProcessor.migrate(target, List.of(), false, LintPatterns.EMPTY))
+        assertThatThrownBy(() -> migrateProcessor.migrate(target, List.of(), false, LintPatterns.EMPTY, Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Schema version 1.1 is newer than target 1.0 for test.");
     }

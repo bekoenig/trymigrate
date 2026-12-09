@@ -27,17 +27,24 @@ import java.lang.annotation.*;
  * <b>Intermediate Reporting:</b>
  * Even if a test method skips several migration versions (e.g., from 1.0 to 1.3), trymigrate
  * still performs linting and generates reports for every intermediate migration version (1.1, 1.2, etc.).
- * However, the quality gate verification only occurs once the migration to the target version
- * of the test method is complete.
+ * By default, the quality gate verification only occurs once the migration to the target version
+ * of the test method is complete. Use {@link #scope()} to verify every intermediate migration
+ * as well.
  * <p>
  * <b>Example:</b>
  * <pre>{@code
  * @TrymigrateVerifyLints(failOn = LintSeverity.high)
  * class MySchemaTest { ... }
+ *
+ * @TrymigrateVerifyLints(
+ *         failOn = LintSeverity.high,
+ *         scope = TrymigrateVerificationScope.EVERY_MIGRATION)
+ * class MyTimelineTest { ... }
  * }</pre>
  *
  * @see TrymigrateExcludeLint
  * @see TrymigrateSuppressLint
+ * @see TrymigrateVerificationScope
  * @see schemacrawler.tools.lint.LintSeverity
  * @see io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateLintOptionsCustomizer
  */
@@ -56,5 +63,17 @@ public @interface TrymigrateVerifyLints {
      * @return the minimum severity level to cause a failure
      */
     LintSeverity failOn();
+
+    /**
+     * Defines the verification points at which the quality gate is evaluated.
+     * <p>
+     * Defaults to {@link TrymigrateVerificationScope#TEST_TARGET}: the gate is evaluated once,
+     * after the migration reached the target version of the test method. Use
+     * {@link TrymigrateVerificationScope#EVERY_MIGRATION} to evaluate the gate after every
+     * migration applied by the test method.
+     *
+     * @return the verification scope
+     */
+    TrymigrateVerificationScope scope() default TrymigrateVerificationScope.TEST_TARGET;
 
 }

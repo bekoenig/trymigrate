@@ -8,12 +8,17 @@ import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateLintsReport
 import org.flywaydb.core.api.MigrationVersion;
 import schemacrawler.schema.Catalog;
 import schemacrawler.tools.command.lint.options.LintOptions;
+import schemacrawler.tools.lint.Lint;
 import schemacrawler.tools.lint.Linters;
 import schemacrawler.tools.lint.Lints;
 import us.fatehi.utility.datasource.DatabaseConnectionSources;
 
+import java.io.Serializable;
 import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class LintProcessor {
 
@@ -61,6 +66,44 @@ public class LintProcessor {
     public void verify(MigrationVersion lastVersion, MigrationVersion currentVersion,
                        LintPatterns suppressedLintPatterns) {
         lintsVerifier.verify(lintsHistory.diffLints(lastVersion, currentVersion), suppressedLintPatterns);
+    }
+
+    public void verifyEach(MigrationVersion from, MigrationVersion currentTarget,
+                           LintPatterns allVersionLintPatterns,
+                           Map<MigrationVersion, LintPatterns> versionLintPatterns) {
+        List<MigrationVersion> versions = lintsHistory.getAnalyzedVersions().stream()
+                .filter(version -> version.isNewerThan(from) && !version.isNewerThan(currentTarget))
+                .distinct()
+                .sorted()
+                .toList();
+
+        Map<Lint<? extends Serializable>, MigrationVersion> toleratedAt = new HashMap<>();
+        MigrationVersion previous = from;
+        for (MigrationVersion version : versions) {
+            Lints diff = lintsHistory.diffLints(previous, version);
+            LintPatterns allowed = versionLintPatterns
+                    .getOrDefault(version, LintPatterns.EMPTY)
+                    .plus(allVersionLintPatterns);
+
+            for (Map.Entry<Lint<? extends Serializable>, MigrationVersion> entry
+                    : new ArrayList<>(toleratedAt.entrySet())) {
+                Lint<? extends Serializable> lint = entry.getKey();
+                if (!lintsHistory.getLints(version).getLints().contains(lint)) {
+                    toleratedAt.remove(lint);
+                } else if (allowed.matches(lint)) {
+                    toleratedAt.put(lint, version);
+                } else {
+                    lintsVerifier.verifyNotPersisted(entry.getValue(), version, lint);
+                }
+            }
+
+            diff.getLints().stream()
+                    .filter(allowed::matches)
+                    .forEach(lint -> toleratedAt.put(lint, version));
+
+            lintsVerifier.verify(version, diff, allowed);
+            previous = version;
+        }
     }
 
     public Lints getLints(MigrationVersion currentVersion) {

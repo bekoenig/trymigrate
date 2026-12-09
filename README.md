@@ -156,7 +156,39 @@ Every migration version is automatically inspected for architectural anti-patter
 ### Suppressing & Excluding
 Handle legacy debt or edge cases with granular control:
 *   **`@TrymigrateExcludeLint`**: Globally ignore specific rules or objects for the entire test class.
-*   **`@TrymigrateSuppressLint`**: Locally allow specific lints for a single migration version without removing them from the reports.
+*   **`@TrymigrateSuppressLint`**: Locally allow specific lints for all migration versions or a single explicit one without removing them from the reports.
+
+### Verifying Every Migration
+By default the quality gate runs once per test method, at its target version. Set
+`scope = TrymigrateVerificationScope.EVERY_MIGRATION` to treat every applied migration as a
+verification point instead. By default `version` on `@TrymigrateSuppressLint` is the wildcard
+`"*"`, which matches every verification point. Set it to a concrete version to tolerate a lint
+for exactly one migration step:
+
+```java
+@Trymigrate
+@TrymigrateVerifyLints(failOn = LintSeverity.high,
+    scope = TrymigrateVerificationScope.EVERY_MIGRATION)
+class MigrationTimelineTest {
+
+    @Test
+    @TrymigrateCleanBefore
+    @TrymigrateWhenTarget("latest")
+    // V1 creates the table without a primary key; V2 adds it.
+    @TrymigrateSuppressLint(version = "1",
+        linterId = "schemacrawler.tools.linter.LinterTableWithNoPrimaryKey",
+        objectName = "(?i)app_schema\\.legacy")
+    void should_ApplyAllMigrations(Catalog catalog) { /* ... */ }
+}
+```
+
+A version-scoped allowance is **strictly bound to the named migration step**: if the tolerated
+lint still exists at the next verification point, the allowance has expired and the gate fails.
+Each version must lie within the migration step of the test method (`from < version <= to`),
+otherwise the annotation is rejected as misuse. `@TrymigrateCleanBefore` makes the step start at
+an empty schema. Allowances with the default `version = "*"` match every verification point: in
+`TEST_TARGET` scope that is the test method's target version, in `EVERY_MIGRATION` scope also
+every intermediate migration step.
 
 ### Custom Linter Configuration
 For advanced needs, use `TrymigrateLintersConfigurer` to fluently configure, enable, or disable specific linters. This allows you to override default severities, restrict linters to specific naming patterns, or **register custom linter providers without SPI**:
@@ -257,6 +289,22 @@ Any `JdbcDatabaseContainer` annotated with `@TrymigrateRegisterPlugin` is automa
 *   **Instance Field:** The container is started before and **stopped after** the test class.
 *   **Static Field:** The container is **not stopped** after the test class. It is shared across multiple test classes for maximum performance and only disposed of when the JVM exits.
 
+### 🔁 Persistent Local Sandbox
+To avoid starting and stopping database containers on every test run, run the tests against a persistent local database (for example started via Docker Compose):
+
+1.  **Bypass lifecycle:** Disable container management and point the extension at the sandbox:
+    ```bash
+    mvn test -Dtrymigrate.database.lifecycle.enabled=false \
+             -Dtrymigrate.database.url=jdbc:postgresql://localhost:5432/my_sandbox \
+             -Dtrymigrate.database.user=postgres \
+             -Dtrymigrate.database.password=secret
+    ```
+2.  **Warmup:** Run the tests once to bring the sandbox schema to the current state.
+3.  **Iterate:** Create, modify, and test migrations repeatedly without container overhead.
+
+> [!NOTE]
+> With the lifecycle disabled, reset the sandbox yourself between runs (for example with `@TrymigrateCleanBefore` and `.cleanDisabled(false)`) so state from previous runs does not leak into later tests.
+
 ### 🧼 Fresh State with `@TrymigrateCleanBefore`
 The database instance is reused for all test methods within a class. Data seeded in one method remains visible in subsequent ones. Use `@TrymigrateCleanBefore` to trigger a `flyway clean` before a test starts to ensure a fresh state (especially when seeding data or testing specific versions in isolation).
 
@@ -274,9 +322,9 @@ The database instance is reused for all test methods within a class. Data seeded
 | `@TrymigrateWhenTarget` | Method | Sets the Flyway version to migrate to. Supports `"latest"`. |
 | `@TrymigrateGivenData` | Method | Seeds SQL or custom data *before* the target migration. |
 | `@TrymigrateCleanBefore` | Method | Wipes the database before the current migration version. |
-| `@TrymigrateVerifyLints` | Class | Configures the quality gate severity threshold. |
+| `@TrymigrateVerifyLints` | Class | Configures the quality gate severity threshold and verification scope (`TEST_TARGET` or `EVERY_MIGRATION`). |
 | `@TrymigrateExcludeLint` | Class | Globally **drops** specific lints (hidden from reports and quality gate). |
-| `@TrymigrateSuppressLint` | Method | Locally **allows** specific lints (visible in reports, ignored by quality gate). |
+| `@TrymigrateSuppressLint` | Method | Locally **allows** specific lints (visible in reports, ignored by quality gate). `version` defaults to the wildcard `"*"` (all versions) and can bind the allowance to an explicit migration step. |
 | `@TrymigrateRegisterPlugin` | Field | Registers customizers or Testcontainers. |
 | `@TrymigrateDiscoverPlugins`| Class | Fine-tunes SPI-based plugin discovery. |
 

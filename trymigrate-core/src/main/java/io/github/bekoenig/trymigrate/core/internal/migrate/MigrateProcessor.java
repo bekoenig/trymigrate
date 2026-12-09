@@ -6,6 +6,7 @@ import io.github.bekoenig.trymigrate.core.internal.lint.LintPatterns;
 import io.github.bekoenig.trymigrate.core.internal.lint.LintProcessor;
 import io.github.bekoenig.trymigrate.core.internal.migrate.callback.DataLoader;
 import io.github.bekoenig.trymigrate.core.internal.migrate.callback.SchemaLinter;
+import io.github.bekoenig.trymigrate.core.lint.TrymigrateVerificationScope;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateCatalogExporter;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateDataLoader;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateFlywayCustomizer;
@@ -21,6 +22,7 @@ import schemacrawler.tools.lint.Lints;
 
 import javax.sql.DataSource;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateFlywayCustomizer.addCallbacks;
@@ -38,6 +40,7 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
     private final List<TrymigrateCatalogExporter> catalogExporters;
     private final CatalogFactory catalogFactory;
     private final LintProcessor lintProcessor;
+    private final TrymigrateVerificationScope verificationScope;
 
     private DataSource dataSource;
     private Catalog catalog;
@@ -47,7 +50,8 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
                             List<TrymigrateFlywayCustomizer> flywayCustomizers, List<Callback> callbacks,
                             List<JavaMigration> javaMigrations, List<TrymigrateDataLoader> dataLoaders,
                             List<TrymigrateCatalogExporter> catalogExporters,
-                            CatalogFactory catalogFactory, LintProcessor lintProcessor) {
+                            CatalogFactory catalogFactory, LintProcessor lintProcessor,
+                            TrymigrateVerificationScope verificationScope) {
         this.database = database;
         this.flywayCustomizers = flywayCustomizers;
         this.callbacks = callbacks;
@@ -56,6 +60,7 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
         this.catalogExporters = catalogExporters;
         this.catalogFactory = catalogFactory;
         this.lintProcessor = lintProcessor;
+        this.verificationScope = verificationScope;
 
         initialize();
     }
@@ -86,7 +91,12 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
     }
 
     public void migrate(MigrationVersion target, List<String> resources, boolean cleanBefore,
-                        LintPatterns suppressedLintPatterns) {
+                        LintPatterns allVersionLintPatterns,
+                        Map<MigrationVersion, LintPatterns> versionedLintPatterns) {
+        MigrationVersion from = cleanBefore ? EMPTY : currentTarget;
+        MigrationVersion to = target != null ? target : MigrationVersion.LATEST;
+        validateVersionedAllowances(from, to, versionedLintPatterns);
+
         FluentConfiguration fluentConfiguration = getConfiguration();
         if (target != null) {
             fluentConfiguration.target(target);
@@ -121,7 +131,37 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
             }
 
             // verify lints only for a newer target
-            lintProcessor.verify(lastTarget, currentTarget, suppressedLintPatterns);
+            if (verificationScope == TrymigrateVerificationScope.EVERY_MIGRATION) {
+                lintProcessor.verifyEach(from, currentTarget, allVersionLintPatterns,
+                        versionedLintPatterns);
+            } else {
+                lintProcessor.verify(lastTarget, currentTarget, allVersionLintPatterns);
+            }
+        }
+    }
+
+    private void validateVersionedAllowances(MigrationVersion from, MigrationVersion to,
+                                             Map<MigrationVersion, LintPatterns> versionedLintPatterns) {
+        validateVersionedAllowances(verificationScope, from, to, versionedLintPatterns);
+    }
+
+    static void validateVersionedAllowances(TrymigrateVerificationScope scope,
+                                            MigrationVersion from, MigrationVersion to,
+                                            Map<MigrationVersion, LintPatterns> versionedLintPatterns) {
+        if (versionedLintPatterns.isEmpty()) {
+            return;
+        }
+        if (scope != TrymigrateVerificationScope.EVERY_MIGRATION) {
+            throw new IllegalStateException("Versioned @TrymigrateSuppressLint requires "
+                    + "scope = TrymigrateVerificationScope.EVERY_MIGRATION.");
+        }
+        for (MigrationVersion version : versionedLintPatterns.keySet()) {
+            if (!version.isNewerThan(from) || version.isNewerThan(to)) {
+                throw new IllegalStateException("Versioned @TrymigrateSuppressLint for version "
+                        + version + " does not apply to this migration step ("
+                        + from + ", " + to + "]. A versioned allowance must lie within the "
+                        + "migration step and is bound to the test that first reaches the version.");
+            }
         }
     }
 

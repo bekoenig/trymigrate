@@ -1,5 +1,6 @@
 package io.github.bekoenig.trymigrate.core.internal.lint;
 
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,6 +78,56 @@ class LintsVerifierTest {
 
         // WHEN / THEN
         assertThatCode(() -> verifier.verify(lints, patterns)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("GIVEN lints above threshold at a version WHEN verifying THEN mention the version")
+    void shouldMentionVersionInMessage() {
+        // GIVEN
+        LintsVerifier verifier = new LintsVerifier(LintSeverity.high);
+        Lint<String> lint = mock();
+        when(lint.getSeverity()).thenReturn(LintSeverity.critical);
+        when(lint.getLinterId()).thenReturn("my.linter");
+        when(lint.getObjectName()).thenReturn("some_table");
+        Lints lints = new Lints(List.of(lint));
+
+        // WHEN / THEN
+        assertThatThrownBy(() -> verifier.verify(
+                MigrationVersion.fromVersion("1.0"), lints, new LintPatterns(List.of())))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("at version 1.0")
+                .hasMessageContaining("my.linter");
+    }
+
+    @Test
+    @DisplayName("GIVEN a tolerated lint that persists WHEN verifying expiry THEN throw AssertionError")
+    void shouldThrowIfToleratedLintPersists() {
+        // GIVEN
+        LintsVerifier verifier = new LintsVerifier(LintSeverity.high);
+        Lint<String> lint = mock();
+        when(lint.getSeverity()).thenReturn(LintSeverity.high);
+        when(lint.getLinterId()).thenReturn("my.linter");
+
+        // WHEN / THEN
+        assertThatThrownBy(() -> verifier.verifyNotPersisted(
+                MigrationVersion.fromVersion("1"), MigrationVersion.fromVersion("2"), lint))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("tolerated at version 1 still exists at version 2")
+                .hasMessageContaining("my.linter");
+    }
+
+    @Test
+    @DisplayName("GIVEN a persisted lint below threshold WHEN verifying expiry THEN do nothing")
+    void shouldIgnorePersistedLintBelowThreshold() {
+        // GIVEN
+        LintsVerifier verifier = new LintsVerifier(LintSeverity.high);
+        Lint<String> lint = mock();
+        when(lint.getSeverity()).thenReturn(LintSeverity.medium);
+
+        // WHEN / THEN
+        assertThatCode(() -> verifier.verifyNotPersisted(
+                MigrationVersion.fromVersion("1"), MigrationVersion.fromVersion("2"), lint))
+                .doesNotThrowAnyException();
     }
 
     public static Stream<Arguments> hasOrExceedsSeverityArguments() {
