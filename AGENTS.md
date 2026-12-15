@@ -76,6 +76,7 @@ Always compile and test using the system `mvn` command directly:
     - Keep the public API packages (`io.github.bekoenig.trymigrate.core`, `io.github.bekoenig.trymigrate.core.lint`, etc.) clean of implementation details.
 3.  **Javadoc Requirements**:
     - All public API classes, builders, and annotations must have descriptive Javadoc.
+    - Use `@since` tags to indicate new additions.
 4.  **Creating New Database Modules**:
     - When adding support for a new database engine, create a new `trymigrate-<db>` submodule.
     - Make sure it implements a database-specific marker interface extending `TrymigratePlugin`.
@@ -108,9 +109,9 @@ Use these terms consistently in code, docs, and commit messages.
 | `@TrymigrateWhenTarget` | Sets the Flyway migration version a test method migrates to (e.g., `"1.0"`, `"latest"`). |
 | `@TrymigrateGivenData` | Seeds SQL data or loads a classpath resource before the target migration executes. |
 | `@TrymigrateCleanBefore` | Triggers `flyway clean` before the test for a fresh database state. |
-| `@TrymigrateVerifyLints` | Configures the lint quality gate severity threshold (`low`, `medium`, `high`, `critical`) and verification scope (`TEST_TARGET`, `EVERY_MIGRATION`). |
+| `@TrymigrateVerifyLints` | Configures the lint quality gate severity threshold (`low`, `medium`, `high`, `critical`). |
 | `@TrymigrateExcludeLint` | Globally drops specific linters from reports and quality gate. |
-| `@TrymigrateSuppressLint` | Locally allows specific lints (visible in reports, ignored by quality gate). `version` defaults to the wildcard `"*"` (all versions) and can bind the allowance to an explicit migration step; repeat the annotation for several steps. |
+| `@TrymigrateSuppressLint` | Locally allows specific lints for one version (visible in reports, ignored by quality gate). |
 | `@TrymigrateRegisterPlugin` | Field-level annotation registering a local plugin in the test class. |
 | `@TrymigrateDiscoverPlugins` | Controls SPI plugin discovery via `origin` (marker interface filter) and `exclude`. |
 
@@ -264,6 +265,7 @@ Structural enforcement of project conventions. These run automatically before an
 These checks run on every file the agent modifies, **before** verification commands:
 
 #### 1. Public API Assertions (triggered on `guarded` paths)
+- [ ] New public classes/interfaces have `@since` Javadoc tag
 - [ ] New public methods have Javadoc with `@param` and `@return`
 - [ ] No implementation details (private helpers, utility methods) in public packages
 

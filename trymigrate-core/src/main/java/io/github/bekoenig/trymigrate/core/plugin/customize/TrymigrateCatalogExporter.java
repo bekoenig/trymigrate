@@ -31,6 +31,7 @@ import schemacrawler.schema.Catalog;
  * implementing {@link io.github.bekoenig.trymigrate.core.plugin.TrymigratePlugin} as well.
  *
  * @see io.github.bekoenig.trymigrate.core.TrymigrateCatalogAttributes
+ * @since 1.4.2
  */
 public interface TrymigrateCatalogExporter {
 

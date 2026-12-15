@@ -53,6 +53,8 @@ import org.junit.jupiter.api.Test;
  *  │  [internal-compatibility] Near-zero-downtime snapshot contracts.        │
  *  └──────────────────────────────────────────────────────────────────────────┘
  * </pre>
+ *
+ * @since 1.4.2
  */
 @DisplayName("Package structure")
 class PackageStructureTest {

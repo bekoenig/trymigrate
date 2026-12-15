@@ -37,10 +37,6 @@ public class LintsHistory {
         return order.get(order.size() - 1);
     }
 
-    public List<MigrationVersion> getAnalyzedVersions() {
-        return List.copyOf(lints.keySet());
-    }
-
     public Lints diffLints(MigrationVersion source, MigrationVersion target) {
         Lints beforeMigrate = getLints(source);
         Lints afterMigrate = getLints(target);
