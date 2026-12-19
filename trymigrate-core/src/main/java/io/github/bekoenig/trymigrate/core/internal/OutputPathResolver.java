@@ -85,6 +85,25 @@ public final class OutputPathResolver {
         return outputFolder;
     }
 
+    /**
+     * Resolves an output file path relative to the subfolder, independent of any schema. Parent folders
+     * are created if they do not yet exist.
+     *
+     * @param relativePath the relative file path (e.g., "trymigrate/example.yml")
+     * @return the resolved output file path
+     */
+    public Path resolveFile(String relativePath) {
+        Path outputFile = getBaseDir().resolve(subFolder).resolve(relativePath);
+
+        try {
+            Files.createDirectories(outputFile.getParent());
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to create folder: " + outputFile.getParent(), e);
+        }
+
+        return outputFile;
+    }
+
     private Path getBaseDir() {
         if (baseDirProperty != null) {
             String property = System.getProperty(baseDirProperty);

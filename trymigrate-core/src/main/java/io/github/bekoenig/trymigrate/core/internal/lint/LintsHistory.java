@@ -1,10 +1,13 @@
 package io.github.bekoenig.trymigrate.core.internal.lint;
 
 import org.flywaydb.core.api.MigrationVersion;
+import schemacrawler.tools.lint.Lint;
 import schemacrawler.tools.lint.Lints;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -51,6 +54,30 @@ public class LintsHistory {
         MigrationVersion lastAnalyzedVersion = getLastAnalyzedVersion();
         put(migrationVersion, lints);
         return diffLints(lastAnalyzedVersion, migrationVersion);
+    }
+
+    /**
+     * Groups the lints of {@link #diffLints(MigrationVersion, MigrationVersion)} by the migration version which
+     * introduced them, i.e. the first analysed version after {@code source} containing the lint. Lints without
+     * a known origin are assigned to {@code target}.
+     */
+    public Map<MigrationVersion, List<Lint<? extends Serializable>>> diffLintsByOrigin(MigrationVersion source,
+                                                                                        MigrationVersion target) {
+        int targetIndex = order.lastIndexOf(target);
+        int sourceIndex = targetIndex < 0 ? -1 : order.subList(0, targetIndex).lastIndexOf(source);
+        List<MigrationVersion> candidates = sourceIndex < 0
+                ? List.of(target)
+                : order.subList(sourceIndex + 1, targetIndex + 1);
+
+        Map<MigrationVersion, List<Lint<? extends Serializable>>> lintsByOrigin = new LinkedHashMap<>();
+        for (Lint<? extends Serializable> lint : diffLints(source, target).getLints()) {
+            MigrationVersion origin = candidates.stream()
+                    .filter(version -> getLints(version).getLints().contains(lint))
+                    .findFirst()
+                    .orElse(target);
+            lintsByOrigin.computeIfAbsent(origin, x -> new ArrayList<>()).add(lint);
+        }
+        return lintsByOrigin;
     }
 
 }

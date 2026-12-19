@@ -60,7 +60,7 @@ public class LintProcessor {
 
     public void verify(MigrationVersion lastVersion, MigrationVersion currentVersion,
                        LintPatterns suppressedLintPatterns) {
-        lintsVerifier.verify(lintsHistory.diffLints(lastVersion, currentVersion), suppressedLintPatterns);
+        lintsVerifier.verify(lintsHistory.diffLintsByOrigin(lastVersion, currentVersion), suppressedLintPatterns);
     }
 
     public Lints getLints(MigrationVersion currentVersion) {

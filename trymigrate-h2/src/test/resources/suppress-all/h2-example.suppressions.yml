@@ -1,0 +1,4 @@
+"1.0":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: SUPPRESSALL\.EXAMPLE_SCHEMA\.TAB1

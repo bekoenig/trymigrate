@@ -10,8 +10,10 @@ import schemacrawler.tools.lint.Lints;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -164,5 +166,54 @@ class LintsHistoryTest {
         // THEN
         assertThat(newLints1).hasSize(1).containsOnly(lint0);
         assertThat(newLints2).hasSize(1).containsOnly(lint1);
+    }
+
+    private static Lint<? extends Serializable> lint(String objectName) {
+        Lint<? extends Serializable> lint = mock();
+        when(lint.getLinterId()).thenReturn("anyLinter");
+        when(lint.getObjectType()).thenReturn(LintObjectType.unknown);
+        when(lint.getObjectName()).thenReturn(objectName);
+        return lint;
+    }
+
+    @Test
+    @DisplayName("GIVEN a version jump WHEN grouping new lints by origin THEN each lint is assigned to its introducing version")
+    void diffLintsByOrigin_versionJump() {
+        // GIVEN
+        Lint<? extends Serializable> lint10 = lint("table10");
+        Lint<? extends Serializable> lint11 = lint("table11");
+        Lint<? extends Serializable> lint12 = lint("table12");
+        MigrationVersion v10 = MigrationVersion.fromVersion("1.0");
+        MigrationVersion v11 = MigrationVersion.fromVersion("1.1");
+        MigrationVersion v12 = MigrationVersion.fromVersion("1.2");
+        lintsHistory.put(v10, new Lints(List.of(lint10)));
+        lintsHistory.put(v11, new Lints(List.of(lint10, lint11)));
+        lintsHistory.put(v12, new Lints(List.of(lint10, lint11, lint12)));
+
+        // WHEN
+        Map<MigrationVersion, List<Lint<? extends Serializable>>> actual = lintsHistory.diffLintsByOrigin(v10, v12);
+
+        // THEN
+        assertThat(actual).containsOnly(
+                entry(v11, List.of(lint11)),
+                entry(v12, List.of(lint12)));
+    }
+
+    @Test
+    @DisplayName("GIVEN a lint introduced and removed between verification points WHEN grouping by origin THEN it is ignored")
+    void diffLintsByOrigin_removedLint() {
+        // GIVEN
+        Lint<? extends Serializable> transientLint = lint("transient");
+        MigrationVersion v11 = MigrationVersion.fromVersion("1.1");
+        MigrationVersion v12 = MigrationVersion.fromVersion("1.2");
+        lintsHistory.put(v11, new Lints(List.of(transientLint)));
+        lintsHistory.put(v12, new Lints(List.of()));
+
+        // WHEN
+        Map<MigrationVersion, List<Lint<? extends Serializable>>> actual =
+                lintsHistory.diffLintsByOrigin(MigrationVersion.EMPTY, v12);
+
+        // THEN
+        assertThat(actual).isEmpty();
     }
 }

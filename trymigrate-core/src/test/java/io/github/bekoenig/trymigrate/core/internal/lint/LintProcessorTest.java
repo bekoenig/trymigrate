@@ -9,10 +9,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import schemacrawler.schema.Catalog;
 import schemacrawler.tools.command.lint.options.LintOptions;
+import schemacrawler.tools.lint.Lint;
 import schemacrawler.tools.lint.Lints;
 
+import java.io.Serializable;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,8 +62,8 @@ class LintProcessorTest {
         MigrationVersion last = MigrationVersion.fromVersion("1.0");
         MigrationVersion current = MigrationVersion.fromVersion("1.1");
         LintPatterns suppressed = mock();
-        Lints diff = mock();
-        when(history.diffLints(last, current)).thenReturn(diff);
+        Map<MigrationVersion, List<Lint<? extends Serializable>>> diff = Map.of();
+        when(history.diffLintsByOrigin(last, current)).thenReturn(diff);
 
         // WHEN
         processor.verify(last, current, suppressed);

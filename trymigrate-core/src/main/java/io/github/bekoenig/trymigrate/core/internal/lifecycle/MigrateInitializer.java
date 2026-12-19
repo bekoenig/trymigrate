@@ -4,12 +4,14 @@ import io.github.bekoenig.trymigrate.core.internal.StoreSupport;
 import io.github.bekoenig.trymigrate.core.internal.catalog.CatalogFactory;
 import io.github.bekoenig.trymigrate.core.internal.database.DatabaseDecorator;
 import io.github.bekoenig.trymigrate.core.internal.lint.*;
+import io.github.bekoenig.trymigrate.core.internal.lint.suppress.SuppressAll;
 import io.github.bekoenig.trymigrate.core.internal.migrate.MigrateProcessor;
 import io.github.bekoenig.trymigrate.core.internal.plugin.PluginDiscovery;
 import io.github.bekoenig.trymigrate.core.internal.plugin.PluginRegistry;
 import io.github.bekoenig.trymigrate.core.internal.plugin.PluginRegistryFactory;
 import io.github.bekoenig.trymigrate.core.lint.TrymigrateVerifyLints;
 import io.github.bekoenig.trymigrate.core.lint.TrymigrateExcludeLint;
+import io.github.bekoenig.trymigrate.core.lint.TrymigrateSuppressAll;
 import io.github.bekoenig.trymigrate.core.plugin.TrymigrateDiscoverPlugins;
 import io.github.bekoenig.trymigrate.core.plugin.customize.*;
 import org.flywaydb.core.api.callback.Callback;
@@ -40,13 +42,17 @@ public class MigrateInitializer implements TestInstancePostProcessor {
         LintSeverity failOn = AnnotationSupport.findAnnotation(o.getClass(),
                 TrymigrateVerifyLints.class).map(TrymigrateVerifyLints::failOn).orElse(null);
 
+        // suppression file is only relevant with an active quality gate
+        SuppressAll suppressAll = failOn == null ? SuppressAll.NONE : AnnotationSupport.findAnnotation(o.getClass(),
+                TrymigrateSuppressAll.class).map(x -> SuppressAll.of(x.value())).orElse(SuppressAll.NONE);
+
         LintProcessor lintProcessor = new LintProcessor(
                 excludedLintPatterns(o.getClass()),
                 pluginRegistry.allReservedOrder(TrymigrateLintersConfigurer.class),
                 new LintsHistory(),
                 pluginRegistry.all(TrymigrateLintsReporter.class),
                 buildLintOptions(pluginRegistry.all(TrymigrateLintOptionsCustomizer.class)),
-                new LintsVerifier(failOn)
+                new LintsVerifier(failOn, suppressAll)
         );
 
         MigrateProcessor migrateProcessor = new MigrateProcessor(

@@ -1,0 +1,9 @@
+"1.0":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes
+      objectName: public\.orders
+    - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
+1.10:
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
+      objectName: public\.legacy_.*
