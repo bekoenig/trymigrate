@@ -111,6 +111,7 @@ Use these terms consistently in code, docs, and commit messages.
 | `@TrymigrateVerifyLints` | Configures the lint quality gate severity threshold (`low`, `medium`, `high`, `critical`). |
 | `@TrymigrateExcludeLint` | Globally drops specific linters from reports and quality gate. |
 | `@TrymigrateSuppressLint` | Locally allows specific lints for one version (visible in reports, ignored by quality gate). |
+| `@TrymigrateSuppressAll` | Class-level allowlist of accepted lints from a suppression file (visible in reports, ignored by quality gate). Generates the file if missing. |
 | `@TrymigrateRegisterPlugin` | Field-level annotation registering a local plugin in the test class. |
 | `@TrymigrateDiscoverPlugins` | Controls SPI plugin discovery via `origin` (marker interface filter) and `exclude`. |
 
@@ -135,6 +136,7 @@ Use these terms consistently in code, docs, and commit messages.
 | **Catalog Export** | Generation of documentation artifacts from the final catalog (e.g., OKF Markdown via `ScribeOkfExporter` to `target/trymigrate-scribe/`). |
 | **Lints** | Collection of schema quality violations detected by linter rules at the current migration step. |
 | **Quality Gate** | Automated mechanism that fails a test if new lints exceed the configured severity threshold. |
+| **Suppression File** | Curated YAML classpath resource of `@TrymigrateSuppressAll` listing accepted lints, structured as `<version>.catalog[]` by the migration version that introduced them. Generated to `target/trymigrate-suppress-all/` if missing. |
 | **Verification Point** | A test method targeting a migration version. The quality gate reports only *new* lints since the previous verification point (via smart diffing). |
 | **Smart Diffing** | The mechanism that compares lints between consecutive verification points, so only *newly introduced* violations trigger the quality gate — pre-existing lints are ignored. |
 | **Intermediate Reporting** | Even when jumping versions, lint reports are generated for every intermediate migration in `target/trymigrate-lint-reports/`. |

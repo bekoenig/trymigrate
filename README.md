@@ -157,6 +157,83 @@ Every migration version is automatically inspected for architectural anti-patter
 Handle legacy debt or edge cases with granular control:
 *   **`@TrymigrateExcludeLint`**: Globally ignore specific rules or objects for the entire test class.
 *   **`@TrymigrateSuppressLint`**: Locally allow specific lints for a single migration version without removing them from the reports.
+*   **`@TrymigrateSuppressAll`**: Allow accepted lints for the entire test class, listed per migration version in a suppression file (see below).
+
+### Accepting Lints with a Suppression File
+Not every team wants a verification point per migration version. With `@TrymigrateSuppressAll`, you set up the test once, review the reported lints, fix what should be fixed and accept the rest in a YAML file:
+
+```java
+@Trymigrate
+@TrymigrateVerifyLints(failOn = LintSeverity.medium)
+@TrymigrateSuppressAll("trymigrate/order-schema.suppressions.yml")
+class OrderSchemaTest {
+
+    @Test
+    @TrymigrateWhenTarget("latest")
+    void should_MigrateToLatest(Catalog catalog) { ... }
+}
+```
+
+The suppression file is structured by the migration version which **introduced** the lint. An entry only applies to lints of its version. `linterId` and `objectName` are regular expressions, just like in `@TrymigrateSuppressLint`:
+
+```yaml
+"1.0":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes
+      objectName: public\.orders
+"1.1":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
+      objectName: public\.legacy_.*
+```
+
+**Workflow:**
+1.  Add the annotation with a classpath path that does not exist yet and run the test.
+2.  The test fails and the suppression file is generated to `target/trymigrate-suppress-all/<path>`. It contains every lint that would fail the quality gate.
+3.  Review the file, fix what should be fixed and remove those entries.
+4.  Copy the file to your test resources (e.g. `src/test/resources/<path>`). From now on, only new lints fail the test.
+
+To regenerate the file, delete it and run the test again. The annotation has no effect without `@TrymigrateVerifyLints`.
+
+While the file is missing, every test method with lints exceeding the quality threshold fails and the generated file is rewritten with all lints collected so far. Test methods without such lints pass and generate nothing.
+
+### Upgrading from 1.x
+trymigrate 2.0 removes the per-step verification of 1.x:
+
+*   `@TrymigrateVerifyLints(scope = ...)` and `TrymigrateVerificationScope` are removed. The quality gate always verifies at the target version of the test method.
+*   `@TrymigrateSuppressLint(version = ...)` is removed. Suppressions apply to the annotated test method.
+
+To accept lints of specific migration versions, replace versioned `@TrymigrateSuppressLint` annotations with a suppression file of `@TrymigrateSuppressAll`:
+
+```java
+// 1.x
+@TrymigrateVerifyLints(failOn = LintSeverity.high, scope = TrymigrateVerificationScope.EVERY_MIGRATION)
+class MySchemaTest {
+    @Test
+    @TrymigrateWhenTarget("latest")
+    @TrymigrateSuppressLint(version = "1", linterId = "LinterTableWithNoPrimaryKey", objectName = "legacy_.*")
+    void should_ApplyAllMigrations(Catalog catalog) { ... }
+}
+
+// 2.0
+@TrymigrateVerifyLints(failOn = LintSeverity.high)
+@TrymigrateSuppressAll("trymigrate/my-schema.suppressions.yml")
+class MySchemaTest {
+    @Test
+    @TrymigrateWhenTarget("latest")
+    void should_ApplyAllMigrations(Catalog catalog) { ... }
+}
+```
+
+```yaml
+# src/test/resources/trymigrate/my-schema.suppressions.yml
+"1":
+  catalog:
+    - linterId: LinterTableWithNoPrimaryKey
+      objectName: legacy_.*
+```
+
+Alternatively, drop the annotations and let the missing file be generated (see workflow above).
 
 ### Custom Linter Configuration
 For advanced needs, use `TrymigrateLintersConfigurer` to fluently configure, enable, or disable specific linters. This allows you to override default severities, restrict linters to specific naming patterns, or **register custom linter providers without SPI**:
@@ -277,6 +354,7 @@ The database instance is reused for all test methods within a class. Data seeded
 | `@TrymigrateVerifyLints` | Class | Configures the quality gate severity threshold. |
 | `@TrymigrateExcludeLint` | Class | Globally **drops** specific lints (hidden from reports and quality gate). |
 | `@TrymigrateSuppressLint` | Method | Locally **allows** specific lints (visible in reports, ignored by quality gate). |
+| `@TrymigrateSuppressAll` | Class | **Allows** accepted lints listed per version in a suppression file; generates the file if missing. |
 | `@TrymigrateRegisterPlugin` | Field | Registers customizers or Testcontainers. |
 | `@TrymigrateDiscoverPlugins`| Class | Fine-tunes SPI-based plugin discovery. |
 
@@ -344,6 +422,7 @@ Database-specific marker interfaces such as `TrymigratePostgreSQLPlugin` or `Try
 | `trymigrate.lint.report.html.skip-empty` | Only generate HTML reports if lints are found. | `true` |
 | `trymigrate.lint.report.html.basedir` | Root directory for lint reports. | `target/` |
 | `trymigrate.scribe.basedir` | Root directory for SchemaCrawler Scribe documentation export. | `target/` |
+| `trymigrate.suppress-all.basedir` | Root directory for generated suppression files of `@TrymigrateSuppressAll`. | `target/` |
 
 ### DataSource Priority
 
