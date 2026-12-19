@@ -76,7 +76,6 @@ Always compile and test using the system `mvn` command directly:
     - Keep the public API packages (`io.github.bekoenig.trymigrate.core`, `io.github.bekoenig.trymigrate.core.lint`, etc.) clean of implementation details.
 3.  **Javadoc Requirements**:
     - All public API classes, builders, and annotations must have descriptive Javadoc.
-    - Use `@since` tags to indicate new additions.
 4.  **Creating New Database Modules**:
     - When adding support for a new database engine, create a new `trymigrate-<db>` submodule.
     - Make sure it implements a database-specific marker interface extending `TrymigratePlugin`.
@@ -265,7 +264,6 @@ Structural enforcement of project conventions. These run automatically before an
 These checks run on every file the agent modifies, **before** verification commands:
 
 #### 1. Public API Assertions (triggered on `guarded` paths)
-- [ ] New public classes/interfaces have `@since` Javadoc tag
 - [ ] New public methods have Javadoc with `@param` and `@return`
 - [ ] No implementation details (private helpers, utility methods) in public packages
 

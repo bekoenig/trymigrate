@@ -25,8 +25,6 @@ import java.util.logging.Logger;
  * The version segment can be disabled via the system property {@link ScribeOkfExporter#PROPERTY_VERSIONED}
  * (set to {@code false}), which yields a stable {@code target/trymigrate-scribe/{schema}/} path.
  * The base directory can be customized via the system property {@link ScribeOkfExporter#PROPERTY_BASEDIR}.
- *
- * @since 1.4.2
  */
 public class ScribeOkfExporter implements TrymigrateCatalogExporter, TrymigratePlugin {
 
@@ -37,8 +35,6 @@ public class ScribeOkfExporter implements TrymigrateCatalogExporter, TrymigrateP
     /**
      * System property to toggle version-based output folders. Defaults to {@code true};
      * set to {@code false} to omit the migration version segment from the output path.
-     *
-     * @since 1.4.3
      */
     public static final String PROPERTY_VERSIONED = "trymigrate.scribe.versioned";
 
