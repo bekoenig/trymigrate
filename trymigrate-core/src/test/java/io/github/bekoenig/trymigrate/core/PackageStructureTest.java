@@ -24,8 +24,12 @@ import org.junit.jupiter.api.Test;
  *  │                      allowed reference from the public API into the      │
  *  │                      internal engine (via @ExtendWith).                 │
  *  │                                                                          │
- *  │  [lint-annotations]  io.github.bekoenig.trymigrate.core.lint            │
- *  │                      Lint quality-gate annotations.                     │
+ *  │  [lint]              io.github.bekoenig.trymigrate.core.lint            │
+ *  │                      Lint result types and quality-gate annotations.    │
+ *  │                                                                          │
+ *  │  [lint-script]       io.github.bekoenig.trymigrate.core.lint.script     │
+ *  │                      Built-in core script linters (public IDs/classes)  │
+ *  │                      and SQL text helper.                               │
  *  │                                                                          │
  *  │  [plugin-spi]        io.github.bekoenig.trymigrate.core.plugin          │
  *  │                      Root SPI marker and plugin registration.           │
@@ -43,7 +47,7 @@ import org.junit.jupiter.api.Test;
  *  │    └─► [internal-plugin-registry]  SPI discovery and priority ranking.  │
  *  │    └─► [internal-migrate]          Central Flyway/lint coordinator.     │
  *  │              └─► [internal-catalog]    SchemaCrawler crawling.           │
- *  │              └─► [internal-lint]       Lint engine and reporting.        │
+ *  │              └─► [internal-lint]       Lint engine (catalog, script, report, suppress). │
  *  │              └─► [internal-callback]   Flyway callbacks.                 │
  *  │              └─► [internal-data]       Data loading.                    │
  *  │              └─► [internal-database]   Database lifecycle.               │
@@ -64,8 +68,11 @@ class PackageStructureTest {
     /** Public API: top-level annotations. */
     static final String PKG_ANNOTATIONS = ROOT;
 
-    /** Public API: lint quality-gate annotations. */
+    /** Public API: lint quality-gate annotations and result types. */
     static final String PKG_LINT_ANNOTATIONS = ROOT + ".lint";
+
+    /** Public API: built-in core script linters and SQL text helper. */
+    static final String PKG_LINT_SCRIPT = ROOT + ".lint.script";
 
     /** Public API: root SPI marker and plugin registration annotations. */
     static final String PKG_PLUGIN_SPI = ROOT + ".plugin";
@@ -90,6 +97,12 @@ class PackageStructureTest {
 
     /** Internal: lint engine, linter config, and reporters. */
     static final String PKG_INTERNAL_LINT = ROOT + ".internal.lint..";
+
+    /** Internal: catalog linter configuration and lint history. */
+    static final String PKG_INTERNAL_LINT_CATALOG = ROOT + ".internal.lint.catalog";
+
+    /** Internal: script/statement linter implementation and execution. */
+    static final String PKG_INTERNAL_LINT_SCRIPT = ROOT + ".internal.lint.script";
 
     /** Internal: Flyway callback implementations. */
     static final String PKG_INTERNAL_CALLBACK = ROOT + ".internal.migrate.callback";
@@ -123,6 +136,16 @@ class PackageStructureTest {
                 .noClasses().that().resideInAPackage(PKG_LINT_ANNOTATIONS)
                 .should().dependOnClassesThat().resideInAPackage(PKG_INTERNAL + "..")
                 .as("[lint-annotations] must not depend on internal packages");
+        rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("GIVEN [lint-script] WHEN checking dependencies THEN it must not depend on internal packages")
+    void builtInScriptLintersMustNotDependOnInternalPackages() {
+        ArchRule rule = ArchRuleDefinition
+                .noClasses().that().resideInAPackage(PKG_LINT_SCRIPT)
+                .should().dependOnClassesThat().resideInAPackage(PKG_INTERNAL + "..")
+                .as("[lint-script] built-in script linters must not depend on internal packages");
         rule.check(classes);
     }
 
@@ -199,8 +222,8 @@ class PackageStructureTest {
     @Test
     @DisplayName("GIVEN [internal-lint] WHEN checking dependencies THEN it must not depend on other internal packages")
     void internalLintMustNotDependOnOtherInternalPackages() {
-        // The lint subsystem (lint, lint.config, lint.report) is cohesive;
-        // its sub-packages may reference each other. No external internal deps.
+        // The lint subsystem (lint, lint.catalog, lint.script, lint.report, lint.suppress)
+        // is cohesive; its sub-packages may reference each other. No external internal deps.
         // The root [internal] package contains shared utilities and is allowed.
         ArchRule rule = ArchRuleDefinition
                 .noClasses().that().resideInAPackage(PKG_INTERNAL_LINT)
@@ -215,6 +238,26 @@ class PackageStructureTest {
                         PKG_INTERNAL_LIFECYCLE,
                         PKG_INTERNAL_PARAMETER)
                 .as("[internal-lint] must only use the public API and its own sub-packages; no other internal deps");
+        rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("GIVEN [internal-lint-catalog] WHEN checking dependencies THEN it must not depend on script internals")
+    void internalLintCatalogMustNotDependOnScript() {
+        ArchRule rule = ArchRuleDefinition
+                .noClasses().that().resideInAPackage(PKG_INTERNAL_LINT_CATALOG + "..")
+                .should().dependOnClassesThat().resideInAPackage(PKG_INTERNAL_LINT_SCRIPT + "..")
+                .as("[internal-lint-catalog] must not depend on [internal-lint-script]");
+        rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("GIVEN [internal-lint-script] WHEN checking dependencies THEN it must not depend on catalog internals")
+    void internalLintScriptMustNotDependOnCatalog() {
+        ArchRule rule = ArchRuleDefinition
+                .noClasses().that().resideInAPackage(PKG_INTERNAL_LINT_SCRIPT + "..")
+                .should().dependOnClassesThat().resideInAPackage(PKG_INTERNAL_LINT_CATALOG + "..")
+                .as("[internal-lint-script] must not depend on [internal-lint-catalog]");
         rule.check(classes);
     }
 

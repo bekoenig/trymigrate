@@ -23,7 +23,7 @@ import java.lang.annotation.*;
  *     <li>Automatically orders tests by their migration version (see {@link TrymigrateWhenTarget}).</li>
  *     <li>Executes Flyway migrations before each test.</li>
  *     <li>Injects database-related parameters into test methods.</li>
- *     <li>Performs schema linting and generates reports after <b>each migration</b>.</li>
+ *     <li>Performs catalog and script linting and generates reports after <b>each migration</b>.</li>
  * </ul>
  * <p>
  * Adds support for method-level control via:
@@ -39,7 +39,7 @@ import java.lang.annotation.*;
  *     <li>{@link javax.sql.DataSource}: The live connection to the test database.</li>
  *     <li>{@link schemacrawler.schema.Catalog}: The database model of the Flyway managed schemas. Note that this
  *     includes the Flyway history table.</li>
- *     <li>{@link schemacrawler.tools.lint.Lints}: The detected schema violations (representing the <b>full current
+ *     <li>{@link schemacrawler.tools.lint.Lints}: The detected catalog violations (representing the <b>full current
  *     state</b> of Flyway-managed schemas, minus global excludes and the history table).</li>
  * </ul>
  * <p>

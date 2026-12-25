@@ -83,6 +83,31 @@ class SuppressionFileTest {
     }
 
     @Test
+    @DisplayName("GIVEN a script section WHEN loaded THEN it applies to the matching script linter of that version")
+    void load_script() {
+        // WHEN
+        SuppressionFile actual = SuppressionFile.load("suppress-all/valid.yml").orElseThrow();
+
+        // THEN
+        assertThat(actual.scriptPatterns(MigrationVersion.fromVersion("1.0"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")).isTrue();
+        assertThat(actual.scriptPatterns(MigrationVersion.fromVersion("1.0"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter")).isFalse();
+        assertThat(actual.scriptPatterns(MigrationVersion.fromVersion("1.10"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")).isFalse();
+    }
+
+    @Test
+    @DisplayName("GIVEN a script entry without linterId WHEN loaded THEN fail with version and resource path")
+    void load_missingScriptLinterId() {
+        assertThatThrownBy(() -> SuppressionFile.load("suppress-all/missing-script-linter-id.yml"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("linterId")
+                .hasMessageContaining("'1.0'")
+                .hasMessageContaining("suppress-all/missing-script-linter-id.yml");
+    }
+
+    @Test
     @DisplayName("GIVEN an unknown section WHEN loaded THEN fail with resource path")
     void load_unknownSection() {
         assertThatThrownBy(() -> SuppressionFile.load("suppress-all/unknown-section.yml"))

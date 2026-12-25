@@ -37,4 +37,22 @@ class LintPatternTest {
         // THEN
         assertThat(matches).isEqualTo(expectedMatch);
     }
+
+    @CsvSource({
+            "a.b.c.*, a.b.c.SomeLinter, true",
+            "a.b.c.SomeLinter, a.b.c.SomeLinter, true",
+            "a.b.c.SomeLinter, a.b.c.SomeOtherLinter, false",
+    })
+    @ParameterizedTest
+    @DisplayName("GIVEN a lint pattern WHEN matched against a linter ID THEN return expected result")
+    void matchesLinterId(String patternLinterId, String linterId, boolean expectedMatch) {
+        // GIVEN
+        LintPattern lintPattern = new LintPattern(patternLinterId, "SCHEMA.TABLE");
+
+        // WHEN
+        boolean matches = lintPattern.matches(linterId);
+
+        // THEN
+        assertThat(matches).isEqualTo(expectedMatch);
+    }
 }

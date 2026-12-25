@@ -1,6 +1,7 @@
 package io.github.bekoenig.trymigrate.core.internal.lint.suppress;
 
 import io.github.bekoenig.trymigrate.core.internal.OutputPathResolver;
+import io.github.bekoenig.trymigrate.core.internal.lint.script.ScriptLintResult;
 import org.flywaydb.core.api.MigrationVersion;
 import schemacrawler.tools.lint.Lint;
 import tools.jackson.core.JacksonException;
@@ -12,7 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Collects lints failing the quality gate and writes them as a suppression file below
@@ -26,7 +27,8 @@ public class SuppressionFileWriter {
 
     private final String resource;
     private final OutputPathResolver pathResolver;
-    private final Map<MigrationVersion, Set<SuppressionFile.Entry>> catalogEntries = new TreeMap<>();
+    private final Map<MigrationVersion, Set<SuppressionFile.Entry>> catalogEntries = new LinkedHashMap<>();
+    private final Map<MigrationVersion, Set<SuppressionFile.ScriptEntry>> scriptEntries = new LinkedHashMap<>();
 
     public SuppressionFileWriter(String resource) {
         this(resource, new OutputPathResolver(PROPERTY_BASEDIR, "trymigrate-suppress-all"));
@@ -54,14 +56,43 @@ public class SuppressionFileWriter {
     }
 
     /**
+     * Adds script lints introduced by the given migration version.
+     *
+     * @param migrationVersion version which introduced the lints
+     * @param lints            script lints to add
+     */
+    public void addScriptLints(MigrationVersion migrationVersion, List<ScriptLintResult> lints) {
+        if (lints.isEmpty()) {
+            return;
+        }
+        Set<SuppressionFile.ScriptEntry> entries = scriptEntries.computeIfAbsent(migrationVersion,
+                x -> new LinkedHashSet<>());
+        lints.forEach(lint -> entries.add(new SuppressionFile.ScriptEntry(lint.linterId())));
+    }
+
+    /**
      * Writes all collected lints to the suppression file, replacing any previous content.
      *
      * @return path of the written file
      */
     public Path write() {
-        Map<String, SuppressionFile.VersionSection> content = new LinkedHashMap<>();
-        catalogEntries.forEach((version, entries) ->
-                content.put(version.getVersion(), new SuppressionFile.VersionSection(List.copyOf(entries))));
+        Set<MigrationVersion> versions = new TreeSet<>();
+        versions.addAll(catalogEntries.keySet());
+        versions.addAll(scriptEntries.keySet());
+
+        Map<String, Map<String, List<?>>> content = new LinkedHashMap<>();
+        for (MigrationVersion version : versions) {
+            Map<String, List<?>> section = new LinkedHashMap<>();
+            Set<SuppressionFile.Entry> catalog = catalogEntries.get(version);
+            if (catalog != null && !catalog.isEmpty()) {
+                section.put("catalog", List.copyOf(catalog));
+            }
+            Set<SuppressionFile.ScriptEntry> script = scriptEntries.get(version);
+            if (script != null && !script.isEmpty()) {
+                section.put("script", List.copyOf(script));
+            }
+            content.put(version.getVersion(), section);
+        }
 
         Path outputFile = pathResolver.resolveFile(resource);
         try {

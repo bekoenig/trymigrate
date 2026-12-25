@@ -3,6 +3,8 @@
     - linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes
       objectName: public\.orders
     - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
 1.10:
   catalog:
     - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks

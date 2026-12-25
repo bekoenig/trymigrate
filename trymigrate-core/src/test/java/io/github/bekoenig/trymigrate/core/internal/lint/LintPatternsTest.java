@@ -41,6 +41,22 @@ class LintPatternsTest {
     }
 
     @Test
+    @DisplayName("GIVEN a set of lint patterns WHEN matched against a linter ID THEN return true if any pattern matches")
+    void matchesAndNotMatchesLinterId() {
+        // GIVEN
+        LintPatterns lintPatterns = new LintPatterns(List.of(
+                new LintPattern("a.b.c.SomeLinter", "SCHEMA.TABLE")));
+
+        // WHEN
+        boolean matches = lintPatterns.matches("a.b.c.SomeLinter");
+        boolean notMatches = lintPatterns.notMatches("a.b.c.SomeOtherLinter");
+
+        // THEN
+        assertThat(matches).isTrue();
+        assertThat(notMatches).isTrue();
+    }
+
+    @Test
     @DisplayName("GIVEN a set of lint patterns WHEN dropping matching lints from a stream THEN only non-matching lints remain")
     void dropMatching() {
         // GIVEN

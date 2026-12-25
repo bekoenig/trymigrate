@@ -101,7 +101,7 @@ Test methods can receive the following parameters automatically:
 | Parameter | Type | Purpose |
 | :--- | :--- | :--- |
 | `Catalog` | `schemacrawler.schema.Catalog` | The full database model for structural assertions. |
-| `Lints` | `schemacrawler.tools.lint.Lints` | All current schema violations (Full State minus global excludes). |
+| `Lints` | `schemacrawler.tools.lint.Lints` | All current catalog violations (Full State minus global excludes). |
 | `DataSource` | `javax.sql.DataSource` | A live connection to the test database for data-level assertions. |
 
 ```java
@@ -151,6 +151,7 @@ Every migration version is automatically inspected for architectural anti-patter
 
 *   **Intermediate Reporting:** Even if a test method skips several migration versions (e.g., from `1.0` to `1.5`), `trymigrate` still performs linting and generates reports for every intermediate migration version. You can find these in `target/trymigrate-lint-reports/`.
 *   **The Gatekeeper:** Use `@TrymigrateVerifyLints` to fail tests if new violations (e.g., missing primary keys, bad naming) exceed your severity threshold. Supported levels are: `low`, `medium`, `high`, `critical`.
+*   **Script & Statement Lints:** Migration SQL statements are also checked by script/statement linters and participate in the same quality gate. Script lint findings appear only in quality-gate failure messages; they are not part of HTML/console reports or the injected `Lints` parameter.
 *   **Multi-Test Efficiency:** If multiple tests target the same version, the quality gate is only checked for the **first test** (according to execution order). Subsequent tests for the same version do not need to repeat the check as the version has already been verified.
 
 ### Suppressing & Excluding
@@ -174,13 +175,15 @@ class OrderSchemaTest {
 }
 ```
 
-The suppression file is structured by the migration version which **introduced** the lint. An entry only applies to lints of its version. `linterId` and `objectName` are regular expressions, just like in `@TrymigrateSuppressLint`:
+The suppression file is structured by the migration version which **introduced** the lint. An entry only applies to lints of its version. Catalog entries use `linterId` and `objectName` regular expressions, just like in `@TrymigrateSuppressLint`. Script entries are listed under `script` and only contain a `linterId`:
 
 ```yaml
 "1.0":
   catalog:
     - linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes
       objectName: public\.orders
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
 "1.1":
   catalog:
     - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
@@ -234,6 +237,192 @@ class MySchemaTest {
 ```
 
 Alternatively, drop the annotations and let the missing file be generated (see workflow above).
+
+### Script & Statement Linting
+In addition to catalog lints, trymigrate checks the SQL statements executed by Flyway. Statements are collected via a Flyway callback and linted after each successful migration, so script linting never prevents statements from executing. Script findings are evaluated by the quality gate using the same severity threshold as catalog lints. They appear only in quality-gate failure messages (formatted as `[version] <linterId> (<severity>): <message> (statement: ...)`); they are not included in HTML/console reports or the injected `Lints` parameter.
+
+All built-in script and catalog linters above are active by default. Implement `TrymigrateStatementLinter` to inspect individual statements (`lint(String sql)`). Implement `TrymigrateScriptLinter` to inspect all statements of a migration together (`lint(List<String> statements)`); when a linter implements this interface, only the aggregate method is called. Each linter declares a globally unique `getId()` and a `getSeverity()` and returns a `List<ScriptLint>`.
+
+#### Built-in Core Script Linters
+
+| Linter ID | Severity | Detects |
+| :--- | :--- | :--- |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter` | `high` | `DROP TABLE` and `ALTER TABLE ... DROP COLUMN` |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropOtherObjectLinter` | `medium` | `DROP` of schemas, databases, views, materialized views, foreign tables, indexes, sequences, types, domains, functions, procedures, triggers, policies, rules, aggregates, operators, extensions, publications, subscriptions, tablespaces, and similar objects |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropCascadeLinter` | `high` | `DROP ... CASCADE` (including `ALTER TABLE ... DROP ... CASCADE`); foreign-key `ON DELETE/UPDATE CASCADE` clauses are not reported |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropConstraintLinter` | `high` | `ALTER TABLE`/`ALTER DOMAIN ... DROP CONSTRAINT` and `DROP PRIMARY KEY`, `DROP FOREIGN KEY`, `DROP CHECK`, or `DROP UNIQUE` |
+| `io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter` | `high` | `TRUNCATE` |
+| `io.github.bekoenig.trymigrate.core.lint.script.DmlWithoutWhereLinter` | `high` | `UPDATE` or `DELETE` without a top-level `WHERE` clause |
+| `io.github.bekoenig.trymigrate.core.lint.script.DmlTautologicalWhereLinter` | `high` | `UPDATE` or `DELETE` whose top-level `WHERE` condition is always true (`WHERE TRUE`, `WHERE 1 = 1`, `WHERE NOT FALSE`, `NULL IS NULL`) |
+| `io.github.bekoenig.trymigrate.core.lint.script.IdentifierTooLongLinter` | `medium` | DDL identifiers longer than the portable default of 63 UTF-8 bytes (configurable via `maxLength`) |
+| `io.github.bekoenig.trymigrate.core.lint.script.MissingSchemaQualificationLinter` | `low` | Unqualified tables, index targets, views, and sequences in DDL; temporary tables and SQL Server `#`/`##` tables are exempt |
+| `io.github.bekoenig.trymigrate.core.lint.script.CreateTableAsLinter` | `medium` | `CREATE TABLE ... AS` statements that derive columns implicitly and copy data |
+| `io.github.bekoenig.trymigrate.core.lint.script.BanDuplicateColumnAssignmentsLinter` | `medium` | Duplicate column definitions in `CREATE TABLE`/`CREATE VIEW` and duplicate target columns in `UPDATE ... SET` assignments |
+| `io.github.bekoenig.trymigrate.core.lint.script.BanSetSchemaLinter` | `medium` | Moving existing objects to another schema via `ALTER ... SET SCHEMA` or SQL Server `ALTER SCHEMA ... TRANSFER` |
+| `io.github.bekoenig.trymigrate.core.lint.script.ExplicitLockLinter` | `high` | Explicit `LOCK TABLE`/`LOCK TABLES`, Oracle `LOCK INSTANCE`, and MySQL `FLUSH TABLES ... WITH READ LOCK`/`FOR EXPORT` statements that hold locks across the migration |
+| `io.github.bekoenig.trymigrate.core.lint.script.DisableChecksLinter` | `high` | MySQL/MariaDB `FOREIGN_KEY_CHECKS`/`UNIQUE_CHECKS` disabled, H2/HSQLDB `REFERENTIAL_INTEGRITY` disabled, PostgreSQL `session_replication_role = replica`, SQL Server `NOCHECK CONSTRAINT`/`WITH NOCHECK ADD`, and Oracle `DISABLE CONSTRAINT` |
+| `io.github.bekoenig.trymigrate.core.lint.script.BlockingMaintenanceLinter` | `high` | Blocking maintenance and table rewrites: `OPTIMIZE`/`REPAIR TABLE`, `ALTER TABLE ... FORCE`, `ALGORITHM=COPY`, `LOCK=SHARED/EXCLUSIVE`, `SHRINK SPACE`, `MOVE`, offline SQL Server `ALTER INDEX ... REBUILD`, and `DBCC DBREINDEX`/`INDEXDEFRAG`; SQL Server `ONLINE = ON` and Oracle `REBUILD ONLINE` are accepted |
+| `io.github.bekoenig.trymigrate.core.lint.script.TooManyIndexColumnsLinter` | `low` | Non-unique indexes with more than three key columns, including SQL Server `CLUSTERED`/`NONCLUSTERED` and Oracle `BITMAP` indexes; unique, full-text, and spatial indexes are not reported |
+| `io.github.bekoenig.trymigrate.core.lint.script.AlterTableRenameLinter` | `medium` | `ALTER TABLE ... RENAME` (table or column renames), `RENAME TABLE`, and SQL Server `sp_rename` |
+| `io.github.bekoenig.trymigrate.core.lint.script.AddColumnNotNullWithoutDefaultLinter` | `high` | `ALTER TABLE ... ADD [COLUMN] ... NOT NULL` without a `DEFAULT`, including Oracle parenthesized `ADD (...)`; `AUTO_INCREMENT`, `IDENTITY`, `GENERATED`, and tables created earlier in the same migration script are exempt |
+| `io.github.bekoenig.trymigrate.core.lint.script.TransactionControlLinter` | `high` | Transaction control statements: `BEGIN`/`BEGIN TRAN`, `START TRANSACTION`, `COMMIT`, `END`, `ROLLBACK`, `ABORT`, `SAVEPOINT`, `RELEASE SAVEPOINT`, `SET [SESSION|GLOBAL] TRANSACTION`; procedural `BEGIN ... END`/`BEGIN ATOMIC`/`BEGIN TRY` blocks are not reported |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropNotNullLinter` | `high` | Relaxed nullability via `ALTER [COLUMN] ... DROP NOT NULL`, MySQL/MariaDB `MODIFY`/`CHANGE ... NULL`, Oracle `MODIFY ... NULL`/`MODIFY (...)`, SQL Server/H2 implicit `ALTER COLUMN ... NULL`, and `ALTER DOMAIN ... DROP NOT NULL` |
+| `io.github.bekoenig.trymigrate.core.lint.script.DropDefaultLinter` | `medium` | `DROP DEFAULT` and `SET DEFAULT NULL` on columns/domains, plus MySQL/MariaDB and Oracle `MODIFY ... DEFAULT NULL` (including parenthesized `MODIFY (...)`) |
+| `io.github.bekoenig.trymigrate.core.lint.script.RenameOtherObjectLinter` | `medium` | Renaming indexes, views, materialized views, sequences, types, domains, functions, procedures, triggers, policies, schemas, and similar objects, including `RENAME INDEX`/`USER`/`TABLESPACE`/`STOGROUP` (`ALTER TABLE` renames are handled by `AlterTableRenameLinter`) |
+| `io.github.bekoenig.trymigrate.core.lint.script.GrantAllOrPublicLinter` | `high` | `GRANT ALL` and/or `GRANT ... TO PUBLIC`; `GRANT SELECT ON ALL TABLES ...` is not treated as `GRANT ALL` |
+| `io.github.bekoenig.trymigrate.core.lint.script.SecurityDefinerWithoutSearchPathLinter` | `high` | PostgreSQL-style `SECURITY DEFINER` without a fixed `search_path` (`SET search_path = ...` or `SET search_path TO ...`); MySQL/MariaDB `SQL SECURITY DEFINER` is not reported |
+| `io.github.bekoenig.trymigrate.core.lint.script.DynamicSqlLinter` | `medium` | `DO` blocks, `EXECUTE`, `EXECUTE IMMEDIATE`, SQL Server `EXEC`, and `PREPARE` |
+| `io.github.bekoenig.trymigrate.core.lint.script.AlterColumnTypeLinter` | `high` | Column type changes on standard `ALTER [COLUMN] ... [SET DATA] TYPE`, SQL Server/H2 implicit `ALTER COLUMN ... <type>`, MySQL/MariaDB `MODIFY`/`CHANGE`, and Oracle `MODIFY`/`MODIFY (...)` (potential table rewrite and lock; configurable type allowlist) |
+| `io.github.bekoenig.trymigrate.core.lint.script.UnnamedConstraintLinter` | `medium` | `ALTER TABLE ... ADD` constraints without an explicit `CONSTRAINT <name>`, including MySQL/MariaDB `ADD UNIQUE KEY`, Oracle parenthesized `ADD (...)`, and SQL Server `WITH CHECK/NOCHECK ADD` (optionally also table-level constraints in `CREATE TABLE`) |
+
+Core script linters recognize common DBMS dialects: PostgreSQL/DB2/H2/HSQLDB standard syntax, MySQL/MariaDB, Oracle, and SQL Server. Identifier parsing supports double-quoted (`"name"`), backtick-quoted (`` `name` ``), and bracket-quoted (`[name]`) names plus schema qualification, and comment handling covers `--`, `/* ... */`, and MySQL `#` line comments without confusing SQL Server `#temp`/`##temp` tables.
+
+#### Built-in PostgreSQL Linters
+
+PostgreSQL linters are activated automatically when the `trymigrate-postgresql` module is on the classpath (via SPI discovery through `TrymigratePostgreSQLPlugin`).
+
+| Linter ID | Severity | Detects |
+| :--- | :--- | :--- |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter` | `high` | `CREATE [UNIQUE] INDEX` without `CONCURRENTLY` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter` | `high` | `ALTER TABLE ... ADD CONSTRAINT` for `FOREIGN KEY` or `CHECK` without `NOT VALID` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.JsonInsteadOfJsonbLinter` | `medium` | Use of the `json` data type instead of `jsonb` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.TimestampWithoutTimeZoneLinter` | `medium` | `timestamp` without `WITH TIME ZONE` (`timestamptz`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.InvalidIndexLinter` | `high` | Catalog check: invalid indexes (`pg_index.indisvalid = false`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.UnvalidatedConstraintLinter` | `high` | Catalog check: unvalidated constraints (`pg_constraint.convalidated = false`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.DropIndexWithoutConcurrentlyLinter` | `high` | `DROP INDEX` without `CONCURRENTLY` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ReindexWithoutConcurrentlyLinter` | `high` | `REINDEX` without `CONCURRENTLY` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter` | `high` | `ALTER TABLE ... ALTER COLUMN ... SET NOT NULL` without a validated `CHECK (column IS NOT NULL)` pattern; tables created earlier in the script are exempt by default |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutUsingIndexLinter` | `high` | `ADD PRIMARY KEY` or `ADD UNIQUE` constraints without `USING INDEX` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.VolatileDefaultLinter` | `high` | `ADD COLUMN ... DEFAULT` with common volatile functions such as `gen_random_uuid()`, `random()`, or `nextval()` on existing tables; tables created earlier in the script are exempt |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.BanMoneyTypeLinter` | `medium` | Use of the `money` data type in columns |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.BanCharFieldLinter` | `low` | Fixed-length `char(n)`/`character(n)` and `bpchar` columns; `character varying` is accepted |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.PreferIdentityLinter` | `medium` | Legacy `serial`, `bigserial`, and `smallserial` column types instead of identity columns |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.DisableTriggerLinter` | `high` | `ALTER TABLE ... DISABLE TRIGGER` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ExcludeConstraintLinter` | `high` | `ALTER TABLE ... ADD [CONSTRAINT] ... EXCLUDE` on existing tables (`EXCLUDE` cannot be `NOT VALID` or use `USING INDEX`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.DomainConstraintLinter` | `medium` | `CREATE DOMAIN` with a `CHECK`/`CONSTRAINT` and `ALTER DOMAIN ... ADD CHECK`/`ADD CONSTRAINT` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.TableStorageChangeLinter` | `high` | `ALTER TABLE ... SET LOGGED`, `SET UNLOGGED`, `SET ACCESS METHOD`, and `SET TABLESPACE` table rewrites |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.AddColumnRewriteLinter` | `high` | `ALTER TABLE ... ADD COLUMN` with `GENERATED ... STORED` or `GENERATED ... AS IDENTITY` on existing tables (tables created earlier in the same script are exempt) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConcurrentlyInTransactionLinter` | `high` | `CONCURRENTLY` operations (`CREATE`/`DROP INDEX`, `REINDEX`, `DETACH PARTITION`) inside an explicit `BEGIN`/`START TRANSACTION` block |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.VacuumFullLinter` | `high` | `VACUUM FULL` and `CLUSTER`, which rewrite tables under `ACCESS EXCLUSIVE` locks |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.UnloggedTableLinter` | `medium` | `CREATE UNLOGGED TABLE` for durable migration tables |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.DetachPartitionWithoutConcurrentlyLinter` | `high` | `ALTER TABLE ... DETACH PARTITION` without `CONCURRENTLY` or `FINALIZE` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.FloatingPointTypeLinter` | `medium` | Approximate floating-point column types (`real`, `double precision`, `float`, `float4`, `float8`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.EnumValueChangeLinter` | `medium` | `ALTER TYPE ... ADD VALUE` without explicit `BEFORE`/`AFTER` ordering and `ALTER TYPE ... RENAME VALUE` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.PreferTextFieldLinter` | `low` | Length-limited `varchar(n)`/`character varying(n)` columns; prefer `text` with an explicit named `CHECK` constraint or domain |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.ReplicaIdentityLinter` | `medium` | `ALTER TABLE ... REPLICA IDENTITY` changes affecting logical replication and WAL volume |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.DisableAutovacuumLinter` | `medium` | Table or materialized view storage options disabling autovacuum (`autovacuum_enabled = false`/`off`/`0`, including `toast.autovacuum_enabled`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.RobustStatementsLinter` | `low` | Non-idempotent DDL without supported `IF [NOT] EXISTS` guards (`CREATE`/`DROP` objects and `ALTER TABLE` add/drop actions) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.SecurityDefinerLinter` | `high` | Catalog check: `SECURITY DEFINER` routines without a fixed `search_path` in `pg_proc.proconfig` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.DisabledTriggerLinter` | `medium` | Catalog check: disabled triggers (`pg_trigger.tgenabled = 'D'`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.PublicPrivilegeLinter` | `high` | Catalog check: privileges granted to `PUBLIC` on tables, views, materialized views, and foreign tables |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.UnpopulatedMaterializedViewLinter` | `high` | Catalog check: materialized views that are not populated (`pg_class.relispopulated = false`) |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.NarrowPrimaryKeyLinter` | `medium` | Catalog check: primary key columns using 16-bit `smallint` or 32-bit `integer` (`int2`/`int4`); prefer `bigint` |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.RandomUuidPrimaryKeyLinter` | `medium` | Catalog check: UUID primary keys defaulting to random UUID v4 functions (`gen_random_uuid()`, `uuid_generate_v4()`, `uuidv4()`); prefer `bigint` identity or time-ordered UUID v7/ULID |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.DisabledRowLevelSecurityLinter` | `high` | Catalog check: tables with row level security policies while row level security is disabled |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.PartitionedTableWithoutPartitionsLinter` | `high` | Catalog check: partitioned tables with no attached partitions |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.catalog.AutovacuumDisabledLinter` | `medium` | Catalog check: table or materialized view storage options disabling autovacuum (`pg_class.reloptions`) |
+
+#### Built-in DB2 Linters
+
+DB2 linters are activated automatically when the `trymigrate-db2` module is on the classpath (via SPI discovery through `TrymigrateDb2Plugin`).
+
+| Linter ID | Severity | Detects |
+| :--- | :--- | :--- |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.ReorgPlacementLinter` | `high` | `REORG` that is not the first executable statement of a migration script. Only comments and whitespace may precede it; statements such as `SET CURRENT SCHEMA` before the call are flagged. SQL migrations via JDBC/Flyway must use `CALL SYSPROC.ADMIN_CMD('REORG ...')` because bare `REORG` is a DB2 utility command, not SQL; bare command syntax is still recognized defensively. |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.RunstatsPlacementLinter` | `high` | `RUNSTATS` that is not the first executable statement of a migration script. Only comments and whitespace may precede it. SQL migrations via JDBC/Flyway must use `CALL SYSPROC.ADMIN_CMD('RUNSTATS ...')` because bare `RUNSTATS` is a DB2 utility command, not SQL; bare command syntax is still recognized defensively. |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.LongVarcharLinter` | `medium` | Deprecated `LONG VARCHAR` and `LONG VARGRAPHIC` types |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.SetIntegrityLinter` | `high` | `SET INTEGRITY` and constraint deactivation via `NOT ENFORCED` |
+| `io.github.bekoenig.trymigrate.database.db2.lint.catalog.ReorgPendingLinter` | `high` | Catalog check: tables in `REORG_PENDING` state |
+| `io.github.bekoenig.trymigrate.database.db2.lint.catalog.InoperativeIndexLinter` | `high` | Catalog check: inoperative indexes |
+| `io.github.bekoenig.trymigrate.database.db2.lint.catalog.InoperativeConstraintLinter` | `high` | Catalog check: non-enforced constraints (`SYSCAT.TABCONST.ENFORCED = 'N'`) and tables with integrity pending or inoperative status (`SYSCAT.TABLES.STATUS IN ('C', 'X')`) |
+
+For the core FK-without-index check, trymigrate uses SchemaCrawler's `schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes` catalog linter (enabled in the default catalog linter set).
+
+#### Schema & Migration Problem Coverage Inventory
+
+The following consolidated inventory maps common data-modeling, migration-authoring, and zero-downtime problems to built-in coverage. Rules marked *SchemaCrawler* are part of the default catalog linter set and can be configured through `TrymigrateLintersConfigurer`.
+
+| Problem area | Typical risk | Covered by |
+| :--- | :--- | :--- |
+| Destructive DDL and unbounded DML | Dropping tables/columns/objects, `TRUNCATE`, `DROP ... CASCADE`, or `DELETE`/`UPDATE` without `WHERE` or with a tautological `WHERE` destroys data or breaks readers | `DropTableOrColumnLinter`, `DropOtherObjectLinter`, `DropCascadeLinter`, `DropConstraintLinter`, `TruncateLinter`, `DmlWithoutWhereLinter`, `DmlTautologicalWhereLinter` |
+| Breaking renames | Renaming tables, columns, indexes, views, sequences, types, triggers, or policies breaks deployed application versions | `AlterTableRenameLinter`, `RenameOtherObjectLinter` |
+| Online index and maintenance operations | Blocking writes during index maintenance, running `CONCURRENTLY` inside a transaction, rewriting tables with `VACUUM FULL`/`CLUSTER`, or leaving invalid indexes | `CreateIndexWithoutConcurrentlyLinter`, `DropIndexWithoutConcurrentlyLinter`, `ReindexWithoutConcurrentlyLinter`, `InvalidIndexLinter`, `ConcurrentlyInTransactionLinter`, `VacuumFullLinter`, `DetachPartitionWithoutConcurrentlyLinter`, `BlockingMaintenanceLinter`, `ExplicitLockLinter` |
+| Constraint rollout | Long table scans or blocking writes while adding/validating constraints; unvalidated constraints left behind | `ConstraintWithoutNotValidLinter`, `ConstraintWithoutUsingIndexLinter`, `UnnamedConstraintLinter`, `ExcludeConstraintLinter`, `DomainConstraintLinter`, `UnvalidatedConstraintLinter` (plus `CONSTRAINT ... NOT VALID` and `VALIDATE CONSTRAINT` patterns) |
+| Nullability and defaults | Long locks or behavior changes when adding `NOT NULL`, setting `NOT NULL`, or dropping defaults/nullability | `AddColumnNotNullWithoutDefaultLinter`, `SetNotNullWithoutSafePatternLinter`, `DropNotNullLinter`, `DropDefaultLinter`, `VolatileDefaultLinter` |
+| Table rewrites and type changes | Rewrites while holding strong locks from type changes, generated/identity additions, or storage changes; implicit `CREATE TABLE ... AS` definitions copy data | `AlterColumnTypeLinter`, `AddColumnRewriteLinter`, `TableStorageChangeLinter`, `CreateTableAsLinter` |
+| Data type pitfalls | Fixed-length `char`, locale-dependent `money`, approximate floating-point values for exact amounts, legacy `serial`, length-limited `varchar`, `json` instead of `jsonb`, timezone-naive `timestamp`, unlogged tables | `BanCharFieldLinter`, `BanMoneyTypeLinter`, `FloatingPointTypeLinter`, `PreferIdentityLinter`, `PreferTextFieldLinter`, `JsonInsteadOfJsonbLinter`, `TimestampWithoutTimeZoneLinter`, `UnloggedTableLinter` |
+| Primary key design | Narrow integer keys overflow; random UUID v4 primary keys fragment B-tree indexes | `NarrowPrimaryKeyLinter`, `RandomUuidPrimaryKeyLinter` (plus SchemaCrawler `LinterTableWithNoPrimaryKey`, `LinterTableWithNoSurrogatePrimaryKey`, `LinterTableWithIncrementingColumns`) |
+| Transaction and dynamic SQL | Explicit transaction boundaries conflict with Flyway; dynamic SQL hides destructive behavior and breaks review | `TransactionControlLinter`, `DynamicSqlLinter` |
+| Privilege and routine security | Over-broad grants, `PUBLIC` privileges, or `SECURITY DEFINER` without a fixed `search_path` | `GrantAllOrPublicLinter`, `SecurityDefinerWithoutSearchPathLinter`, `SecurityDefinerLinter`, `PublicPrivilegeLinter` |
+| Disabled enforcement | Disabled triggers, disabled RLS, disabled constraints/checks, disabled autovacuum, or unpopulated materialized views mask integrity/performance defects; partitioned tables without partitions reject inserts | `DisableTriggerLinter`, `DisabledTriggerLinter`, `DisabledRowLevelSecurityLinter`, `DisableChecksLinter`, `DisableAutovacuumLinter`, `AutovacuumDisabledLinter`, `UnpopulatedMaterializedViewLinter`, `PartitionedTableWithoutPartitionsLinter` |
+| DB2 operational safety | Misplaced `REORG`/`RUNSTATS`, deprecated types, integrity deactivation, reorg-pending objects, inoperative indexes/constraints | `ReorgPlacementLinter`, `RunstatsPlacementLinter`, `LongVarcharLinter`, `SetIntegrityLinter`, `ReorgPendingLinter`, `InoperativeIndexLinter`, `InoperativeConstraintLinter` |
+| Naming, schema qualification, documentation, and index hygiene | Missing or overly long identifiers, duplicate column definitions/assignments, schema moves, schema-dependent unqualified DDL, wide non-unique indexes, non-idempotent DDL retries, missing primary keys/remarks, badly named or quoted objects, redundant indexes, nullable columns in unique indexes, missing FK indexes, empty/single-column tables | `IdentifierTooLongLinter`, `MissingSchemaQualificationLinter`, `BanDuplicateColumnAssignmentsLinter`, `BanSetSchemaLinter`, `TooManyIndexColumnsLinter`, `RobustStatementsLinter` plus SchemaCrawler defaults: `LinterTableWithNoRemarks`, `LinterTableWithBadlyNamedColumns`, `LinterTableWithQuotedNames`, `LinterRedundantIndexes`, `LinterNullColumnsInIndex`, `LinterForeignKeyWithNoIndexes`, `LinterTableEmpty`, `LinterTableWithSingleColumn` |
+| Enum and logical replication evolution | Appending enum values without explicit ordering, renaming enum labels, or changing `REPLICA IDENTITY` alters sort semantics, stored labels, WAL volume, and subscriber behavior | `EnumValueChangeLinter`, `ReplicaIdentityLinter` |
+| Query-level indexing anti-patterns | Functions/casts/leading wildcards on indexed columns, bad key order, or `NOT IN` with `NULL` in application queries | Not linted by migration DDL rules; enforce in code review/tests or custom linters |
+| Logical data-model conventions | Missing foreign keys, soft-delete/partial-index patterns, tenant isolation policies, and storing derived values require domain decisions | Partly covered by `LinterForeignKeyMismatch`, `LinterForeignKeySelfReference`, `LinterTableCycles`, `LinterNullIntendedColumns`; otherwise reviewed manually or via custom linters |
+
+#### Registration, IDs, and Annotations
+Script/statement linters can be registered via `@TrymigrateRegisterPlugin` or Java SPI. Linter IDs are globally unique across catalog and script linters. Duplicate IDs and invalid annotation patterns fail at test startup after all linters are resolved. For script lints, `objectName` is not supported: `@TrymigrateExcludeLint` and `@TrymigrateSuppressLint` annotations matching a script linter must use the default `objectName = ".*"`; any other pattern throws `UnsupportedOperationException` at test start. Suppression files list script lints under `script` by `linterId`. A matching `@TrymigrateExcludeLint`, `@TrymigrateSuppressLint`, or existing suppression-file entry skips executing the matched script/statement linter entirely, so it cannot fail on migration scripts. Catalog linter patterns are applied to findings after crawling because they select individual objects by `objectName`.
+
+```java
+@TrymigrateRegisterPlugin
+private final TrymigrateStatementLinter noTruncate = new TrymigrateStatementLinter() {
+    @Override
+    public String getId() {
+        return "com.example.NoTruncate";
+    }
+
+    @Override
+    public LintSeverity getSeverity() {
+        return LintSeverity.high;
+    }
+
+    @Override
+    public List<ScriptLint> lint(String sql) {
+        return sql.toUpperCase().contains("TRUNCATE")
+                ? List.of(new ScriptLint("TRUNCATE is not allowed"))
+                : List.of();
+    }
+};
+```
+
+For a linter that must see the whole migration, implement `TrymigrateScriptLinter` and override `lint(List<String> statements)`. Add `TrymigratePlugin` as well if the linter should be discovered globally through Java SPI.
+
+#### Configuring Script Linters
+Register a `TrymigrateScriptLintersConfigurer` (via `@TrymigrateRegisterPlugin` or SPI) to disable built-in or custom script linters, override their severity, or pass rule parameters:
+
+```java
+@TrymigrateRegisterPlugin
+private final TrymigrateScriptLintersConfigurer scriptLinterConfig = config -> config
+    .disable("io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter")
+    .configure("io.github.bekoenig.trymigrate.core.lint.script.DmlWithoutWhereLinter")
+        .severity(LintSeverity.critical)
+    .configure("io.github.bekoenig.trymigrate.database.db2.lint.script.ReorgPlacementLinter")
+        .config(Map.of("detectAdminCmd", false))
+    .reconfigure("com.example.MyLinter")
+        .severity(LintSeverity.medium);
+```
+
+| Method | Description |
+| :--- | :--- |
+| `configure(String linterId)` | Selects a linter for configuration and returns a fluent linter configuration. |
+| `.severity(LintSeverity)` | Overrides the linter severity. |
+| `.config(Map<String, Object>)` | Passes rule parameters to `TrymigrateStatementLinter.configure(Map)` before linting. |
+| `disable(String linterId)` | Removes a script linter from script linting completely. |
+| `reconfigure(String linterId)` | Discards any previous configuration for the linter and starts a fresh one. |
+
+Supported linter parameters:
+
+| Linter | Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.ReorgPlacementLinter` | `detectAdminCmd` | `boolean` | `true` | Also treat `CALL SYSPROC.ADMIN_CMD('REORG ...')` as a `REORG` statement. The alias `detectAdminCommand` is accepted as well. |
+| `io.github.bekoenig.trymigrate.database.db2.lint.script.RunstatsPlacementLinter` | `detectAdminCmd` | `boolean` | `true` | Also treat `CALL SYSPROC.ADMIN_CMD('RUNSTATS ...')` as a `RUNSTATS` statement. The alias `detectAdminCommand` is accepted as well. |
+| `io.github.bekoenig.trymigrate.core.lint.script.IdentifierTooLongLinter` | `maxLength` | integer or numeric string | `63` | Maximum identifier length in UTF-8 bytes before the linter reports a finding. Raise it when targeting a single database family with a larger limit. |
+| `io.github.bekoenig.trymigrate.core.lint.script.AlterColumnTypeLinter` | `allowedTypes` | list or comma-separated string | empty | Target data types that are allowed. Lengths/precision such as `varchar(100)`, `char(10)`, or `numeric(12, 2)` are accepted in SQL and configuration and ignored when comparing; SQL aliases such as `character varying`, `character`, and `decimal` are normalized. |
+| `io.github.bekoenig.trymigrate.core.lint.script.UnnamedConstraintLinter` | `checkCreateTable` | `boolean` | `false` | Also inspect table-level constraints inside `CREATE TABLE` statements. Inline column constraints are never reported. |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter` | `allowedTables` | list or comma-separated string | empty | Exact table names (optionally schema-qualified) to ignore. |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter` | `allowedColumns` | list or comma-separated string | empty | Exact `table.column` or `schema.table.column` names to ignore. |
+| `io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter` | `exemptNewTables` | `boolean` | `true` | Ignore tables created earlier in the same migration script. |
 
 ### Custom Linter Configuration
 For advanced needs, use `TrymigrateLintersConfigurer` to fluently configure, enable, or disable specific linters. This allows you to override default severities, restrict linters to specific naming patterns, or **register custom linter providers without SPI**:
@@ -352,9 +541,9 @@ The database instance is reused for all test methods within a class. Data seeded
 | `@TrymigrateGivenData` | Method | Seeds SQL or custom data *before* the target migration. |
 | `@TrymigrateCleanBefore` | Method | Wipes the database before the current migration version. |
 | `@TrymigrateVerifyLints` | Class | Configures the quality gate severity threshold. |
-| `@TrymigrateExcludeLint` | Class | Globally **drops** specific lints (hidden from reports and quality gate). |
-| `@TrymigrateSuppressLint` | Method | Locally **allows** specific lints (visible in reports, ignored by quality gate). |
-| `@TrymigrateSuppressAll` | Class | **Allows** accepted lints listed per version in a suppression file; generates the file if missing. |
+| `@TrymigrateExcludeLint` | Class | Globally **drops** specific lints (hidden from reports and quality gate); matching script linters are not executed. |
+| `@TrymigrateSuppressLint` | Method | Locally **allows** specific lints (visible in reports, ignored by quality gate); matching script linters are not executed for the method's migrations. |
+| `@TrymigrateSuppressAll` | Class | **Allows** accepted lints listed per version in a suppression file; generates the file if missing; existing script entries skip matching script linters for that version. |
 | `@TrymigrateRegisterPlugin` | Field | Registers customizers or Testcontainers. |
 | `@TrymigrateDiscoverPlugins`| Class | Fine-tunes SPI-based plugin discovery. |
 
@@ -368,6 +557,9 @@ The database instance is reused for all test methods within a class. Data seeded
 | :--- | :--- |
 | `TrymigrateFlywayCustomizer` | Configure Flyway (locations, placeholders, schemas). |
 | `TrymigrateLintersConfigurer` | Fluently configure SchemaCrawler linters (Severity, Regex). |
+| `TrymigrateScriptLintersConfigurer` | Fluently configure script/statement linters (disable, severity, parameters). |
+| `TrymigrateStatementLinter` | Lint individual SQL migration statements. |
+| `TrymigrateScriptLinter` | Lint all statements of a migration script together. |
 | `TrymigrateCatalogCustomizer` | Customize the database crawl (filter types, schemas). |
 | `TrymigrateLintOptionsCustomizer` | Customize general SchemaCrawler text output options (for example database info, JDBC driver info, or unqualified names). |
 | `TrymigrateCatalogExporter` | Export the final catalog (e.g., Markdown docs via SchemaCrawler Scribe). |

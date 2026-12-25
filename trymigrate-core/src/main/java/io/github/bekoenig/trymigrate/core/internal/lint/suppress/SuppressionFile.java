@@ -22,11 +22,11 @@ import java.util.Optional;
 
 /**
  * Suppression file of {@link io.github.bekoenig.trymigrate.core.lint.TrymigrateSuppressAll}, structured by
- * migration version and lint origin (currently only {@code catalog}).
+ * migration version and lint origin ({@code catalog} and {@code script}).
  */
 public class SuppressionFile {
 
-    static final String DEFAULT_OBJECT_NAME = ".*";
+    static final String DEFAULT_OBJECT_NAME = LintPattern.DEFAULT_OBJECT_NAME;
 
     static final YAMLMapper MAPPER = YAMLMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -40,9 +40,12 @@ public class SuppressionFile {
     };
 
     private final Map<MigrationVersion, LintPatterns> catalogPatterns;
+    private final Map<MigrationVersion, LintPatterns> scriptPatterns;
 
-    SuppressionFile(Map<MigrationVersion, LintPatterns> catalogPatterns) {
+    SuppressionFile(Map<MigrationVersion, LintPatterns> catalogPatterns,
+                    Map<MigrationVersion, LintPatterns> scriptPatterns) {
         this.catalogPatterns = catalogPatterns;
+        this.scriptPatterns = scriptPatterns;
     }
 
     /**
@@ -69,7 +72,7 @@ public class SuppressionFile {
         try {
             String content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
             if (content.isBlank()) {
-                return new SuppressionFile(Map.of());
+                return new SuppressionFile(Map.of(), Map.of());
             }
             return parse(resource, MAPPER.readValue(content, CONTENT_TYPE));
         } catch (IOException | JacksonException e) {
@@ -79,18 +82,24 @@ public class SuppressionFile {
 
     private static SuppressionFile parse(String resource, Map<String, VersionSection> content) {
         Map<MigrationVersion, LintPatterns> catalogPatterns = new HashMap<>();
+        Map<MigrationVersion, LintPatterns> scriptPatterns = new HashMap<>();
         if (content == null) {
-            return new SuppressionFile(catalogPatterns);
+            return new SuppressionFile(catalogPatterns, scriptPatterns);
         }
 
         content.forEach((version, section) -> {
             MigrationVersion migrationVersion = parseVersion(resource, version);
-            List<Entry> entries = section == null || section.catalog() == null ? List.of() : section.catalog();
-            catalogPatterns.put(migrationVersion, new LintPatterns(entries.stream()
+            List<Entry> catalogEntries = section == null || section.catalog() == null ? List.of() : section.catalog();
+            catalogPatterns.put(migrationVersion, new LintPatterns(catalogEntries.stream()
                     .map(entry -> toLintPattern(resource, version, entry))
                     .toList()));
+
+            List<ScriptEntry> scriptEntries = section == null || section.script() == null ? List.of() : section.script();
+            scriptPatterns.put(migrationVersion, new LintPatterns(scriptEntries.stream()
+                    .map(entry -> toScriptPattern(resource, version, entry))
+                    .toList()));
         });
-        return new SuppressionFile(catalogPatterns);
+        return new SuppressionFile(catalogPatterns, scriptPatterns);
     }
 
     private static MigrationVersion parseVersion(String resource, String version) {
@@ -103,11 +112,22 @@ public class SuppressionFile {
     }
 
     private static LintPattern toLintPattern(String resource, String version, Entry entry) {
-        if (entry == null || entry.linterId() == null || entry.linterId().isBlank()) {
+        String linterId = requireLinterId(resource, version, entry == null ? null : entry.linterId());
+        return new LintPattern(linterId,
+                Objects.requireNonNullElse(entry.objectName(), DEFAULT_OBJECT_NAME));
+    }
+
+    private static LintPattern toScriptPattern(String resource, String version, ScriptEntry entry) {
+        String linterId = requireLinterId(resource, version, entry == null ? null : entry.linterId());
+        return new LintPattern(linterId, DEFAULT_OBJECT_NAME);
+    }
+
+    private static String requireLinterId(String resource, String version, String linterId) {
+        if (linterId == null || linterId.isBlank()) {
             throw new IllegalStateException("Missing linterId for an entry of version '" + version
                     + "' in suppression file '" + resource + "'");
         }
-        return new LintPattern(entry.linterId(), Objects.requireNonNullElse(entry.objectName(), DEFAULT_OBJECT_NAME));
+        return linterId;
     }
 
     /**
@@ -120,10 +140,23 @@ public class SuppressionFile {
         return catalogPatterns.getOrDefault(migrationVersion, LintPatterns.EMPTY);
     }
 
-    record VersionSection(List<Entry> catalog) {
+    /**
+     * Returns the patterns of suppressed script lints for the given migration version.
+     *
+     * @param migrationVersion version which introduced the lints
+     * @return suppressed lint patterns, empty if the version is not listed
+     */
+    public LintPatterns scriptPatterns(MigrationVersion migrationVersion) {
+        return scriptPatterns.getOrDefault(migrationVersion, LintPatterns.EMPTY);
+    }
+
+    record VersionSection(List<Entry> catalog, List<ScriptEntry> script) {
     }
 
     record Entry(String linterId, String objectName) {
+    }
+
+    record ScriptEntry(String linterId) {
     }
 
 }

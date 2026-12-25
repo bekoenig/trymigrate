@@ -16,6 +16,10 @@ public class LintPatterns {
         this.lintPatterns = lintPatterns;
     }
 
+    public List<LintPattern> patterns() {
+        return lintPatterns;
+    }
+
     public boolean matches(Lint<? extends Serializable> lint) {
         return lintPatterns.stream().anyMatch(lintPattern -> lintPattern.matches(lint));
     }
@@ -27,4 +31,13 @@ public class LintPatterns {
     public Stream<Lint<? extends Serializable>> dropMatching(Stream<Lint<? extends Serializable>> lints) {
         return lints.filter(this::notMatches);
     }
+
+    public boolean matches(String linterId) {
+        return lintPatterns.stream().anyMatch(lintPattern -> lintPattern.matches(linterId));
+    }
+
+    public boolean notMatches(String linterId) {
+        return !matches(linterId);
+    }
+
 }

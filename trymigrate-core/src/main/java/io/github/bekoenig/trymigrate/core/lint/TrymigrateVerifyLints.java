@@ -8,8 +8,9 @@ import java.lang.annotation.*;
  * Activates the linting quality gate for the test class.
  * <p>
  * This annotation tells trymigrate to automatically verify the database schema against best practices
- * (using SchemaCrawler) after each migration. If new violations are detected that meet or exceed
- * the specified severity threshold, the test will fail.
+ * (using SchemaCrawler) after each migration, as well as script/statement lints produced by
+ * {@link io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateStatementLinter} plugins.
+ * If new violations are detected that meet or exceed the specified severity threshold, the test will fail.
  * <p>
  * <b>Verification Points &#38; Smart Diffing:</b>
  * This annotation <b>uses</b> the Verification Points defined by {@link io.github.bekoenig.trymigrate.core.TrymigrateWhenTarget}

@@ -5,7 +5,8 @@ import io.github.bekoenig.trymigrate.core.internal.database.DatabaseDecorator;
 import io.github.bekoenig.trymigrate.core.internal.lint.LintPatterns;
 import io.github.bekoenig.trymigrate.core.internal.lint.LintProcessor;
 import io.github.bekoenig.trymigrate.core.internal.migrate.callback.DataLoader;
-import io.github.bekoenig.trymigrate.core.internal.migrate.callback.SchemaLinter;
+import io.github.bekoenig.trymigrate.core.internal.migrate.callback.CatalogLinter;
+import io.github.bekoenig.trymigrate.core.internal.migrate.callback.ScriptLinter;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateCatalogExporter;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateDataLoader;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateFlywayCustomizer;
@@ -87,13 +88,16 @@ public class MigrateProcessor implements ExtensionContext.Store.CloseableResourc
 
     public void migrate(MigrationVersion target, List<String> resources, boolean cleanBefore,
                         LintPatterns suppressedLintPatterns) {
+        lintProcessor.validateSuppressedLintPatterns(suppressedLintPatterns);
+
         FluentConfiguration fluentConfiguration = getConfiguration();
         if (target != null) {
             fluentConfiguration.target(target);
         }
         addCallbacks(fluentConfiguration, List.of(
-                new SchemaLinter(catalogFactory, catalog -> this.catalog = catalog, lintProcessor),
-                new DataLoader(database, dataLoaders, target, resources)));
+                new CatalogLinter(catalogFactory, catalog -> this.catalog = catalog, lintProcessor),
+                new DataLoader(database, dataLoaders, target, resources),
+                new ScriptLinter(lintProcessor, suppressedLintPatterns)));
 
         Flyway flyway = fluentConfiguration.load();
 

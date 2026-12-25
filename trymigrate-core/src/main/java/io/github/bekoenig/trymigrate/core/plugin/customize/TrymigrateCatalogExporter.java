@@ -7,7 +7,7 @@ import schemacrawler.schema.Catalog;
  * <p>
  * Implementations are called once at the end of the test lifecycle (during close),
  * allowing you to generate documentation, diagrams, or other artifacts from the
- * final schema state.
+ * final catalog state.
  * <p>
  * <b>Built-in Exporters:</b>
  * <ul>

@@ -1,6 +1,7 @@
 package io.github.bekoenig.trymigrate.core.internal.lint.suppress;
 
 import io.github.bekoenig.trymigrate.core.internal.OutputPathResolver;
+import io.github.bekoenig.trymigrate.core.internal.lint.script.ScriptLintResult;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import schemacrawler.tools.lint.Lint;
+import schemacrawler.tools.lint.LintSeverity;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -92,6 +94,66 @@ class SuppressionFileWriterTest {
                 .containsOnlyOnce("linterId")
                 .contains("linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes")
                 .contains("objectName: public\\.orders");
+    }
+
+    @Test
+    @DisplayName("GIVEN script lints WHEN written THEN the file suppresses them under script and deduplicates")
+    void write_scriptLints() throws IOException {
+        // GIVEN
+        writer.addScriptLints(MigrationVersion.fromVersion("1.0"), List.of(
+                new ScriptLintResult("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter", LintSeverity.high,
+                        "DROP TABLE", "DROP TABLE legacy;"),
+                new ScriptLintResult("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter", LintSeverity.high,
+                        "DROP TABLE", "DROP TABLE other;"),
+                new ScriptLintResult("io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter", LintSeverity.high,
+                        "TRUNCATE", "TRUNCATE t;")));
+
+        // WHEN
+        Path actual = writer.write();
+
+        // THEN
+        String yaml = Files.readString(actual);
+        assertThat(yaml)
+                .contains("\"1.0\":")
+                .contains("script:")
+                .contains("linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")
+                .contains("linterId: io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter")
+                .containsOnlyOnce("linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")
+                .doesNotContain("catalog:");
+        SuppressionFile suppressionFile = read(actual);
+        assertThat(suppressionFile.scriptPatterns(MigrationVersion.fromVersion("1.0"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")).isTrue();
+        assertThat(suppressionFile.scriptPatterns(MigrationVersion.fromVersion("1.0"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.TruncateLinter")).isTrue();
+        assertThat(suppressionFile.scriptPatterns(MigrationVersion.fromVersion("1.0"))
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.DmlWithoutWhereLinter")).isFalse();
+    }
+
+    @Test
+    @DisplayName("GIVEN catalog and script lints of the same version WHEN written THEN both sections share the version entry")
+    void write_combinedLints() throws IOException {
+        // GIVEN
+        MigrationVersion version = MigrationVersion.fromVersion("1.0");
+        writer.addCatalogLints(version, List.of(
+                lint("schemacrawler.tools.linter.LinterTableWithNoRemarks", "public.orders")));
+        writer.addScriptLints(version, List.of(
+                new ScriptLintResult("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter", LintSeverity.high,
+                        "DROP TABLE", "DROP TABLE legacy;")));
+
+        // WHEN
+        Path actual = writer.write();
+
+        // THEN
+        String yaml = Files.readString(actual);
+        assertThat(yaml)
+                .contains("catalog:")
+                .contains("script:")
+                .containsOnlyOnce("\"1.0\":");
+        SuppressionFile suppressionFile = read(actual);
+        assertThat(suppressionFile.catalogPatterns(version).matches(
+                lint("schemacrawler.tools.linter.LinterTableWithNoRemarks", "public.orders"))).isTrue();
+        assertThat(suppressionFile.scriptPatterns(version)
+                .matches("io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter")).isTrue();
     }
 
     @Test

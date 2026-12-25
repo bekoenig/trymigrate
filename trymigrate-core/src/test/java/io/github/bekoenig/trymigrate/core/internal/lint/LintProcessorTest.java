@@ -1,7 +1,9 @@
 package io.github.bekoenig.trymigrate.core.internal.lint;
 
 import io.github.bekoenig.trymigrate.core.TrymigrateCatalogAttributes;
-import io.github.bekoenig.trymigrate.core.internal.lint.config.RestrictedPattern;
+import io.github.bekoenig.trymigrate.core.internal.lint.script.ScriptLintProcessor;
+import io.github.bekoenig.trymigrate.core.internal.lint.catalog.LintsHistory;
+import io.github.bekoenig.trymigrate.core.internal.lint.catalog.RestrictedPattern;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateLintersConfigurer;
 import io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateLintsReporter;
 import org.flywaydb.core.api.MigrationVersion;
@@ -69,7 +71,7 @@ class LintProcessorTest {
         processor.verify(last, current, suppressed);
 
         // THEN
-        verify(verifier).verify(diff, suppressed);
+        verify(verifier).verify(diff, Map.of(), suppressed);
     }
 
     @Test
@@ -108,4 +110,53 @@ class LintProcessorTest {
         // THEN
         assertThat(result).isSameAs(lints);
     }
+
+    @Test
+    @DisplayName("GIVEN script linting is enabled WHEN linting a script THEN delegate to script lint processor")
+    void shouldLintScript() {
+        // GIVEN
+        ScriptLintProcessor scriptLintProcessor = mock();
+        LintProcessor processorWithScripts = new LintProcessor(
+                excludedPatterns,
+                List.of(configurer),
+                history,
+                List.of(reporter),
+                options,
+                verifier,
+                scriptLintProcessor
+        );
+        MigrationVersion version = MigrationVersion.fromVersion("1.0");
+        List<String> statements = List.of("DROP TABLE legacy;");
+        when(verifier.isEnabled()).thenReturn(true);
+
+        // WHEN
+        processorWithScripts.lintScript(version, statements);
+
+        // THEN
+        verify(scriptLintProcessor).lint(version, statements, LintPatterns.EMPTY);
+    }
+
+    @Test
+    @DisplayName("GIVEN script linting is disabled WHEN linting a script THEN do nothing")
+    void shouldIgnoreScriptWhenDisabled() {
+        // GIVEN
+        ScriptLintProcessor scriptLintProcessor = mock();
+        LintProcessor processorWithScripts = new LintProcessor(
+                excludedPatterns,
+                List.of(configurer),
+                history,
+                List.of(reporter),
+                options,
+                verifier,
+                scriptLintProcessor
+        );
+        when(verifier.isEnabled()).thenReturn(false);
+
+        // WHEN
+        processorWithScripts.lintScript(MigrationVersion.fromVersion("1.0"), List.of("DROP TABLE legacy;"));
+
+        // THEN
+        verifyNoInteractions(scriptLintProcessor);
+    }
+
 }

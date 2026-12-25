@@ -9,7 +9,7 @@ import schemacrawler.tools.lint.Lints;
  * Plugin interface for custom lint reporting.
  * <p>
  * Implementations of this interface are called after each migration to report the detected
- * schema violations. This is the primary extension point for integrating trymigrate with
+ * catalog violations. This is the primary extension point for integrating trymigrate with
  * external reporting tools.
  * <p>
  * <b>Default Implementations:</b>
@@ -52,7 +52,7 @@ public interface TrymigrateLintsReporter {
      * Migration context (version and schema) is available via catalog attributes.
      *
      * @param catalog     the analyzed database model (includes migration context as attributes)
-     * @param lints       the detected schema violations (delta since last version)
+     * @param lints       the detected catalog violations (delta since last version)
      * @param lintOptions the configuration options used for linting
      * @see TrymigrateCatalogAttributes
      */

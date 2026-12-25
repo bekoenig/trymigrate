@@ -1,0 +1,5 @@
+io.github.bekoenig.trymigrate.database.db2.lint.script.ReorgPlacementLinter
+io.github.bekoenig.trymigrate.database.db2.lint.script.RunstatsPlacementLinter
+io.github.bekoenig.trymigrate.database.db2.lint.script.LongVarcharLinter
+io.github.bekoenig.trymigrate.database.db2.lint.script.SetIntegrityLinter
+io.github.bekoenig.trymigrate.database.db2.internal.lint.catalog.DefaultLinters

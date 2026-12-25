@@ -1,6 +1,7 @@
 package io.github.bekoenig.trymigrate.core.internal.lint.suppress;
 
 import io.github.bekoenig.trymigrate.core.internal.lint.LintPatterns;
+import io.github.bekoenig.trymigrate.core.internal.lint.script.ScriptLintResult;
 import org.flywaydb.core.api.MigrationVersion;
 import schemacrawler.tools.lint.Lint;
 
@@ -48,14 +49,31 @@ public class SuppressAll {
         return suppressionFile == null ? LintPatterns.EMPTY : suppressionFile.catalogPatterns(migrationVersion);
     }
 
+    public LintPatterns scriptPatterns(MigrationVersion migrationVersion) {
+        return suppressionFile == null ? LintPatterns.EMPTY : suppressionFile.scriptPatterns(migrationVersion);
+    }
+
     /**
-     * Adds the lints to the generated suppression file and writes it.
+     * Adds the catalog lints to the generated suppression file and writes it.
      *
      * @param lintsByOrigin lints grouped by the migration version which introduced them
      * @return path of the written file
      */
     public Path generate(Map<MigrationVersion, List<Lint<? extends Serializable>>> lintsByOrigin) {
-        lintsByOrigin.forEach(suppressionFileWriter::addCatalogLints);
+        return generate(lintsByOrigin, Map.of());
+    }
+
+    /**
+     * Adds the catalog and script lints to the generated suppression file and writes it.
+     *
+     * @param catalogLintsByOrigin catalog lints grouped by the migration version which introduced them
+     * @param scriptLintsByOrigin  script lints grouped by the migration version which introduced them
+     * @return path of the written file
+     */
+    public Path generate(Map<MigrationVersion, List<Lint<? extends Serializable>>> catalogLintsByOrigin,
+                         Map<MigrationVersion, List<ScriptLintResult>> scriptLintsByOrigin) {
+        catalogLintsByOrigin.forEach(suppressionFileWriter::addCatalogLints);
+        scriptLintsByOrigin.forEach(suppressionFileWriter::addScriptLints);
         return suppressionFileWriter.write();
     }
 

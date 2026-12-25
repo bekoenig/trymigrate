@@ -1,5 +1,6 @@
 package io.github.bekoenig.trymigrate.core.internal.lint;
 
+import io.github.bekoenig.trymigrate.core.internal.lint.script.ScriptLintResult;
 import io.github.bekoenig.trymigrate.core.internal.lint.suppress.SuppressAll;
 import io.github.bekoenig.trymigrate.core.lint.TrymigrateExcludeLint;
 import io.github.bekoenig.trymigrate.core.lint.TrymigrateSuppressAll;
@@ -13,6 +14,7 @@ import schemacrawler.tools.lint.LintSeverity;
 import java.io.Serializable;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +39,17 @@ public class LintsVerifier {
         return Objects.isNull(failOn);
     }
 
+    public boolean isEnabled() {
+        return !isDisabled();
+    }
+
     public void verify(Map<MigrationVersion, List<Lint<? extends Serializable>>> lintsByOrigin,
+                       LintPatterns suppressedLintPatterns) {
+        verify(lintsByOrigin, Map.of(), suppressedLintPatterns);
+    }
+
+    public void verify(Map<MigrationVersion, List<Lint<? extends Serializable>>> lintsByOrigin,
+                       Map<MigrationVersion, List<ScriptLintResult>> scriptLintsByOrigin,
                        LintPatterns suppressedLintPatterns) {
         if (isDisabled()) {
             return;
@@ -54,12 +66,23 @@ public class LintsVerifier {
             }
         });
 
-        if (exceededLints.isEmpty()) {
+        Map<MigrationVersion, List<ScriptLintResult>> exceededScriptLints = new TreeMap<>();
+        scriptLintsByOrigin.forEach((version, lints) -> {
+            List<ScriptLintResult> exceeded = lints.stream()
+                    .filter(x -> suppressedLintPatterns.notMatches(x.linterId()))
+                    .filter(x -> hasOrExceedsSeverity(x, failOn))
+                    .toList();
+            if (!exceeded.isEmpty()) {
+                exceededScriptLints.put(version, exceeded);
+            }
+        });
+
+        if (exceededLints.isEmpty() && exceededScriptLints.isEmpty()) {
             return;
         }
 
         if (suppressAll.isGenerating()) {
-            Path suppressionFile = suppressAll.generate(exceededLints);
+            Path suppressionFile = suppressAll.generate(exceededLints, exceededScriptLints);
             throw new AssertionError(MessageFormat.format("""
                     Suppression file ''{0}'' of @{1} was not found on the classpath.
                     
@@ -75,19 +98,34 @@ public class LintsVerifier {
                     suppressionFile));
         }
 
-        Map<MigrationVersion, List<Lint<? extends Serializable>>> remainingLints = new TreeMap<>();
+        Map<MigrationVersion, List<String>> remainingLints = new TreeMap<>();
         exceededLints.forEach((version, lints) -> {
-            List<Lint<? extends Serializable>> remaining = suppressAll.catalogPatterns(version)
+            List<String> remaining = suppressAll.catalogPatterns(version)
                     .dropMatching(lints.stream())
+                    .map(x -> x.getLinterId() + ": " + x)
                     .toList();
             if (!remaining.isEmpty()) {
-                remainingLints.put(version, remaining);
+                remainingLints.computeIfAbsent(version, x -> new ArrayList<>()).addAll(remaining);
+            }
+        });
+        exceededScriptLints.forEach((version, lints) -> {
+            List<String> remaining = lints.stream()
+                    .filter(x -> suppressAll.scriptPatterns(version).notMatches(x.linterId()))
+                    .map(LintsVerifier::formatScriptLint)
+                    .toList();
+            if (!remaining.isEmpty()) {
+                remainingLints.computeIfAbsent(version, x -> new ArrayList<>()).addAll(remaining);
             }
         });
 
         if (remainingLints.isEmpty()) {
             return;
         }
+
+        String details = remainingLints.entrySet().stream()
+                .flatMap(e -> e.getValue().stream()
+                        .map(x -> "[" + e.getKey() + "] " + x))
+                .collect(Collectors.joining(System.lineSeparator()));
 
         throw new AssertionError(MessageFormat.format("""
                 Some lints have exceeded the quality threshold ({0}):
@@ -109,10 +147,7 @@ public class LintsVerifier {
                 a field annotated with @{5} to test class or a custom plugin and implement a {6}
                 """,
                 failOn.name(),
-                remainingLints.entrySet().stream()
-                        .flatMap(e -> e.getValue().stream()
-                                .map(x -> "[" + e.getKey() + "] " + x.getLinterId() + ": " + x))
-                        .collect(Collectors.joining(System.lineSeparator())),
+                details,
                 TrymigrateSuppressLint.class.getSimpleName(),
                 TrymigrateSuppressAll.class.getSimpleName(),
                 TrymigrateExcludeLint.class.getSimpleName(),
@@ -120,8 +155,24 @@ public class LintsVerifier {
                 TrymigrateLintersConfigurer.class.getSimpleName()));
     }
 
+    private static String formatScriptLint(ScriptLintResult lint) {
+        String result = lint.linterId() + " (" + lint.severity() + "): " + lint.message();
+        if (Objects.isNull(lint.statement())) {
+            return result;
+        }
+        String statement = lint.statement().strip().replaceAll("\\s+", " ");
+        if (statement.length() > 120) {
+            statement = statement.substring(0, 117) + "...";
+        }
+        return result + " (statement: " + statement + ")";
+    }
+
     protected static boolean hasOrExceedsSeverity(Lint<? extends Serializable> lint, LintSeverity threshold) {
         return lint.getSeverity().ordinal() >= threshold.ordinal();
+    }
+
+    protected static boolean hasOrExceedsSeverity(ScriptLintResult lint, LintSeverity threshold) {
+        return lint.severity().ordinal() >= threshold.ordinal();
     }
 
 }

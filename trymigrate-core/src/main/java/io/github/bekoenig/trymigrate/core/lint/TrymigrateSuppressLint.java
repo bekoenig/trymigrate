@@ -5,13 +5,22 @@ import java.lang.annotation.*;
 /**
  * Suppresses specific lints locally for a single migration version.
  * <p>
- * This annotation is used to "allowlist" certain schema violations that would otherwise trigger
+ * This annotation is used to "allowlist" certain catalog violations that would otherwise trigger
  * a quality gate failure via {@link TrymigrateVerifyLints}. Unlike {@link TrymigrateExcludeLint},
- * these lints are <b>not</b> removed; they still appear in HTML reports and are available
+ * matching catalog lints are <b>not</b> removed; they still appear in HTML reports and are available
  * in the injected {@link schemacrawler.tools.lint.Lints} parameter for further manual assertion.
  * <p>
  * <b>Note:</b> The Flyway migration history table is explicitly excluded by default and does not require
  * suppression.
+ * <p>
+ * <b>Script Lints:</b> Lints produced by
+ * {@link io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateStatementLinter script linters}
+ * can be suppressed by their linter ID as well. For patterns matching a script linter,
+ * {@link #objectName()} must remain {@code ".*"}; otherwise test startup fails with an
+ * {@link UnsupportedOperationException}. Matching script and statement linters are not executed
+ * for migrations run by the annotated test method, so a suppressed linter cannot fail on migration
+ * scripts. Catalog linters cannot be skipped before execution because their findings must still be
+ * filtered by object name.
  * <p>
  * <b>Verification Points and Multiple Tests:</b>
  * Quality gate verification is only performed the <b>first time</b> a migration version is

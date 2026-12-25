@@ -15,6 +15,14 @@ import java.lang.annotation.*;
  * <b>Note:</b> Linting is restricted to Flyway-managed schemas. The Flyway migration history table is
  * already excluded by default. Use this annotation to exclude additional application-specific objects.
  * <p>
+ * <b>Script Lints:</b> Lints produced by
+ * {@link io.github.bekoenig.trymigrate.core.plugin.customize.TrymigrateStatementLinter script linters}
+ * can be excluded by their linter ID as well. For patterns matching a script linter,
+ * {@link #objectName()} must remain {@code ".*"}; otherwise test startup fails with an
+ * {@link UnsupportedOperationException}. Matching script and statement linters are not executed at
+ * all, so an excluded linter cannot fail on migration scripts. Catalog linters cannot be skipped
+ * before execution because their findings must still be filtered by object name.
+ * <p>
  * <b>Regex Support:</b>
  * Both {@link #linterId()} and {@link #objectName()} support regular expressions.
  * <p>

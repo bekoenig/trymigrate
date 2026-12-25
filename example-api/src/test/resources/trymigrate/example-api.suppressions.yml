@@ -1,0 +1,234 @@
+"1":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.categories
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customer_contacts
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customers
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_items
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_status_log
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.orders
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.payments
+    - linterId: schemacrawler.tools.linter.LinterTableWithQuotedNames
+      objectName: public\.payments
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.product_inventory
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.products
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.purchase_order_lines
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.purchase_orders
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.reviews
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.suppliers
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"3":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customers
+"5":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropOtherObjectLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter
+"6":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customer_profiles
+"7":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"8":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.customer_contacts
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customer_contacts
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropOtherObjectLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.AlterTableRenameLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.RenameOtherObjectLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"9":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.customer_addresses
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customer_addresses
+    - linterId: schemacrawler.tools.linter.LinterTableWithIncrementingColumns
+      objectName: public\.customer_addresses
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"10":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+"12":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.customers
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+"14":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterColumnTypes
+      objectName: catalog
+    - linterId: schemacrawler.tools.linter.LinterTableWithNoSurrogatePrimaryKey
+      objectName: public\.product_tags
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.product_tags
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.tags
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"15":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.product_variants
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.product_variants
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"16":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterColumnTypes
+      objectName: catalog
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.product_prices
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.product_prices
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.DomainConstraintLinter
+"17":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+"18":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithNoSurrogatePrimaryKey
+      objectName: public\.stock_items
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.stock_items
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.warehouses
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"19":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropOtherObjectLinter
+"20":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_items
+"24":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropConstraintLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter
+"25":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.order_items
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_items
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutUsingIndexLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter
+"26":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_items
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.AddColumnRewriteLinter
+"27":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.orders
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.AddColumnRewriteLinter
+"30":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterColumnTypes
+      objectName: catalog
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropConstraintLinter
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.AlterTableRenameLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter
+"31":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.EnumValueChangeLinter
+"32":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.order_status_history
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.CreateIndexWithoutConcurrentlyLinter
+"33":
+  script:
+    - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
+"34":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.categories
+    - linterId: schemacrawler.tools.linter.LinterNullColumnsInIndex
+      objectName: public\.categories
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.categories
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutUsingIndexLinter
+"35":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.payments
+"36":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterNullColumnsInIndex
+      objectName: public\.payments
+"38":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.reviews
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+"39":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterRedundantIndexes
+      objectName: public\.reviews
+"40":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.purchase_order_lines
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutNotValidLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.ConstraintWithoutUsingIndexLinter
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.SetNotNullWithoutSafePatternLinter
+"41":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.purchase_order_lines
+  script:
+    - linterId: io.github.bekoenig.trymigrate.database.postgresql.lint.script.AddColumnRewriteLinter
+"42":
+  catalog:
+    - linterId: schemacrawler.tools.linter.LinterColumnTypes
+      objectName: catalog
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.v_category_tree
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.v_current_product_prices
+    - linterId: schemacrawler.tools.linter.LinterTableWithBadlyNamedColumns
+      objectName: public\.v_order_overview

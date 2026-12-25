@@ -6,8 +6,8 @@ import java.lang.annotation.*;
  * Suppresses accepted lints for the quality gate, as listed in a suppression file.
  * <p>
  * The suppression file is a YAML classpath resource structured by migration version. Each entry applies
- * only to lints introduced in that version. Like {@link TrymigrateSuppressLint}, suppressed lints remain
- * visible in reports and in the injected {@link schemacrawler.tools.lint.Lints} parameter.
+ * only to lints introduced in that version. Like {@link TrymigrateSuppressLint}, suppressed catalog lints
+ * remain visible in reports and in the injected {@link schemacrawler.tools.lint.Lints} parameter.
  * <p>
  * <b>File Format:</b>
  * <pre>{@code
@@ -15,13 +15,19 @@ import java.lang.annotation.*;
  *   catalog:
  *     - linterId: schemacrawler.tools.linter.LinterForeignKeyWithNoIndexes
  *       objectName: public\.orders
+ *   script:
+ *     - linterId: io.github.bekoenig.trymigrate.core.lint.script.DropTableOrColumnLinter
  * "1.1":
  *   catalog:
  *     - linterId: schemacrawler.tools.linter.LinterTableWithNoRemarks
  *       objectName: public\.legacy_.*
  * }</pre>
- * Both {@code linterId} and {@code objectName} support regular expressions, with the same meaning as in
- * {@link TrymigrateSuppressLint}. {@code objectName} defaults to {@code ".*"}.
+ * Catalog entries use {@code linterId} and {@code objectName} regular expressions, with the same
+ * meaning as in {@link TrymigrateSuppressLint}. {@code objectName} defaults to {@code ".*"}.
+ * Script entries are listed under {@code script} and only use {@code linterId}. When the suppression
+ * file exists, matching script and statement linters are skipped for the listed migration version;
+ * while a missing file is being generated, all script and statement linters still execute so their
+ * findings can be written.
  * <p>
  * <b>Generation:</b>
  * If the resource does not exist, the test fails and a suppression file containing all lints that would
