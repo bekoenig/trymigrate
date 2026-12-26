@@ -6,8 +6,32 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Small SQL text helper for script and statement linters. It removes comments, string literals and
- * quoted identifiers so keyword-based rules do not match inside them.
+ * Heuristic SQL text helper for script and statement linters. It removes comments, string literals
+ * and quoted identifiers so keyword-based rules do not match inside them.
+ * <p>
+ * This is intentionally a lightweight lexer, not a full SQL parser. Script linters operate without
+ * a database connection and support common cross-DBMS statement shapes. Parser boundaries:
+ * <ul>
+ *   <li>{@code --} line comments, C-style block comments (treated as nested), and
+ *       {@code #} line comments are recognized. A {@code #} starts a comment at the beginning of a
+ *       line (after optional whitespace) or when immediately followed by whitespace. This avoids
+ *       confusing SQL Server {@code #temp}/{@code ##temp} tables, but an inline {@code #comment}
+ *       without whitespace after {@code #} is not recognized as a comment.</li>
+ *   <li>Single-quoted literals support doubled quotes ({@code ''}) and backslash escapes
+ *       ({@code \'}). Because one shared lexer handles both standard SQL and MySQL-style strings,
+ *       a standard-SQL literal ending in a backslash (for example {@code 'C:\'}) can be
+ *       interpreted as escaping its closing quote and mask the remainder of the statement.</li>
+ *   <li>Double-quoted, backtick-quoted, and bracket-quoted identifiers support doubled closing
+ *       delimiters ({@code ""}, {@code ``}, {@code ]]}) and are normalized to a placeholder when
+ *       keyword matching must ignore identifier contents.</li>
+ *   <li>Dollar-quoted strings ({@code $$...$$} or {@code $tag$...$tag$}) are masked only when a
+ *       matching closing tag exists. Unclosed dollar quotes and dialect-specific alternatives such
+ *       as Oracle {@code q'...'} quoting are not recognized as strings.</li>
+ *   <li>Unterminated block comments mask the remainder of the statement. A non-empty
+ *       {@code [...]} sequence is lexed as a quoted identifier, so array subscripts such as
+ *       {@code arr[1]} are simplified to an identifier in {@link #normalize(String)}.</li>
+ * </ul>
+ * All methods are stateless and safe to call concurrently.
  */
 public final class SqlStatementText {
 
@@ -32,16 +56,29 @@ public final class SqlStatementText {
      */
     public record Token(String text, boolean word, int depth, int start, int end) {
 
+        /**
+         * Returns {@code true} if this is a word token matching the expected keyword or identifier,
+         * ignoring case.
+         */
         public boolean isWord(String expected) {
             return word && text.equalsIgnoreCase(expected);
         }
 
+        /**
+         * Returns {@code true} if this is a symbol token equal to the expected symbol.
+         */
         public boolean isSymbol(String expected) {
             return !word && text.equals(expected);
         }
 
     }
 
+    /**
+     * Replaces comments with spaces, masks string and dollar-quoted literals to {@code ''}, and
+     * replaces quoted identifiers with an {@code ident} placeholder while preserving whitespace,
+     * punctuation, and unquoted words. Comments and literals are handled according to the
+     * heuristic boundaries documented on this class.
+     */
     public static String normalize(String sql) {
         if (sql == null || sql.isEmpty()) {
             return "";
@@ -237,13 +274,19 @@ public final class SqlStatementText {
 
     /**
      * Returns {@code true} if the statement contains anything executable, i.e. is not just comments,
-     * whitespace or empty statements.
+     * whitespace or empty statements. Comments can appear before, between, or after empty
+     * semicolon statements.
      */
     public static boolean hasExecutableContent(String sql) {
-        String leading = stripLeadingCommentsAndWhitespace(sql);
-        return !leading.isBlank() && !leading.chars().allMatch(c -> c == ';' || Character.isWhitespace(c));
+        String normalized = normalize(sql);
+        return !normalized.isBlank()
+                && !normalized.chars().allMatch(c -> c == ';' || Character.isWhitespace(c));
     }
 
+    /**
+     * Returns {@code true} if the normalized SQL contains the keyword as a word token at
+     * parenthesis depth zero, ignoring case.
+     */
     public static boolean hasTopLevelKeyword(String normalizedSql, String keyword) {
         return tokenize(normalizedSql).stream()
                 .anyMatch(token -> token.depth() == 0 && token.isWord(keyword));
@@ -276,6 +319,11 @@ public final class SqlStatementText {
         return false;
     }
 
+    /**
+     * Splits normalized SQL into word, parenthesis, doubled-quote, and single-character symbol
+     * tokens, recording the parenthesis depth at each token. Expects comments and literals to have
+     * been processed by {@link #normalize(String)}.
+     */
     public static List<Token> tokenize(String normalizedSql) {
         List<Token> tokens = new ArrayList<>();
         if (normalizedSql == null) {
@@ -430,7 +478,7 @@ public final class SqlStatementText {
 
     /**
      * Splits a SQL fragment by a delimiter character at parenthesis depth zero, ignoring quoted
-     * identifiers and string literals.
+     * identifiers and string literals. Expects comments to have been removed or masked first.
      */
     public static List<String> splitTopLevel(String sql, char delimiter) {
         List<String> parts = new ArrayList<>();
@@ -530,6 +578,8 @@ public final class SqlStatementText {
 
     /**
      * Finds the index of a top-level keyword in masked SQL, or {@code -1} if it is not present.
+     * Parenthesized expressions, string literals, and quoted identifiers are skipped; expects
+     * comments to have been removed or masked first.
      */
     public static int indexOfTopLevelWord(String sql, Set<String> words) {
         if (sql == null || words.isEmpty()) {

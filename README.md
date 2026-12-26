@@ -277,6 +277,19 @@ All built-in script and catalog linters above are active by default. Implement `
 
 Core script linters recognize common DBMS dialects: PostgreSQL/DB2/H2/HSQLDB standard syntax, MySQL/MariaDB, Oracle, and SQL Server. Identifier parsing supports double-quoted (`"name"`), backtick-quoted (`` `name` ``), and bracket-quoted (`[name]`) names plus schema qualification, and comment handling covers `--`, `/* ... */`, and MySQL `#` line comments without confusing SQL Server `#temp`/`##temp` tables.
 
+#### Heuristic Script Parsing Boundaries
+
+Script linters use `io.github.bekoenig.trymigrate.core.lint.script.SqlStatementText`, a lightweight cross-DBMS lexer rather than a full SQL parser. It safely handles the common comment, quoting, and multiline shapes used by the built-in rules, with these accepted boundaries:
+
+- `--` and block comments are recognized in multiline statements; block comments are treated as nested even for dialects that do not nest them, and an unterminated block comment masks the remainder of the statement.
+- `#` starts a line comment only at the beginning of a line (after optional whitespace) or when followed immediately by whitespace. This protects SQL Server `#temp`/`##temp` names, but an inline `SELECT 1; #comment` without a space after `#` is not recognized as a comment.
+- Single-quoted strings support doubled quotes (`''`) and backslash escapes (`\'`). Because one lexer covers both standard SQL and MySQL-style strings, a standard-SQL literal ending in a backslash (for example `'C:\'`) is interpreted as escaping its closing quote and may mask the rest of the statement. Keep string literals ending in a backslash out of rule-sensitive statements.
+- Double-quoted, backtick-quoted, and bracket-quoted identifiers support escaped closing delimiters (`""`, doubled backticks, and `]]`). A non-empty `[...]` sequence is treated as a quoted identifier, so array subscripts such as `arr[1]` are simplified during normalization; built-in rules target DDL shapes rather than array expressions.
+- Dollar-quoted strings are masked only when a matching closing tag exists. Unclosed dollar quotes and dialect-specific forms such as Oracle `q'...'` quoting are not treated as strings.
+- Flyway splits migrations into statements before linting, so each statement is analyzed independently. Cross-statement exemptions (for example tables created earlier in the same migration) compare normalized, unquoted identifiers and only cover the recognized script patterns; unusual procedural bodies or dialect extensions may require suppression or a custom linter.
+
+Custom linters can reuse the public `SqlStatementText` helpers for the same normalization and tokenization behavior.
+
 #### Built-in PostgreSQL Linters
 
 PostgreSQL linters are activated automatically when the `trymigrate-postgresql` module is on the classpath (via SPI discovery through `TrymigratePostgreSQLPlugin`).
