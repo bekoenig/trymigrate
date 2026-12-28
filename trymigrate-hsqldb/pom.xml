@@ -34,6 +34,13 @@
             <artifactId>schemacrawler-hsqldb</artifactId>
             <scope>runtime</scope>
         </dependency>
+
+        <!-- test -->
+        <dependency>
+            <groupId>io.github.bekoenig.trymigrate</groupId>
+            <artifactId>trymigrate-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 </project>

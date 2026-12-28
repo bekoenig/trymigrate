@@ -39,6 +39,11 @@
 
         <!-- test -->
         <dependency>
+            <groupId>io.github.bekoenig.trymigrate</groupId>
+            <artifactId>trymigrate-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-params</artifactId>
             <scope>test</scope>

@@ -32,6 +32,7 @@
 
     <modules>
         <module>trymigrate-core</module>
+        <module>trymigrate-testkit</module>
         <module>trymigrate-db2</module>
         <module>trymigrate-postgresql</module>
         <module>trymigrate-mysql</module>
@@ -86,6 +87,12 @@
             <dependency>
                 <groupId>io.github.bekoenig.trymigrate</groupId>
                 <artifactId>trymigrate-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.github.bekoenig.trymigrate</groupId>
+                <artifactId>trymigrate-testkit</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

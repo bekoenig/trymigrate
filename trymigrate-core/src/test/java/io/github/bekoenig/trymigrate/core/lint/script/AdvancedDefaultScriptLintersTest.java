@@ -19,14 +19,13 @@ class AdvancedDefaultScriptLintersTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "ALTER TABLE orders ALTER COLUMN total TYPE numeric(12, 2);|1",
+            "ALTER TABLE orders ALTER COLUMN total SET DATA TYPE numeric(12, 2);|1",
             "ALTER TABLE orders ALTER total SET DATA TYPE bigint;|1",
-            "ALTER TABLE app.orders ALTER COLUMN total TYPE numeric(12, 2) USING total::numeric;|1",
-            "ALTER TABLE orders ALTER COLUMN a TYPE text, ALTER COLUMN b TYPE varchar(20);|2",
+            "ALTER TABLE orders ALTER COLUMN a SET DATA TYPE text, ALTER COLUMN b SET DATA TYPE varchar(20);|2",
             "ALTER TABLE orders ALTER COLUMN total SET NOT NULL;|0",
             "ALTER TABLE orders ADD COLUMN comment text;|0",
-            "SELECT 'ALTER TABLE orders ALTER COLUMN total TYPE bigint';|0",
-            "-- ALTER TABLE orders ALTER COLUMN total TYPE bigint\\nSELECT 1;|0",
+            "SELECT 'ALTER TABLE orders ALTER COLUMN total SET DATA TYPE bigint';|0",
+            "-- ALTER TABLE orders ALTER COLUMN total SET DATA TYPE bigint\\nSELECT 1;|0",
     })
     @DisplayName("GIVEN SQL WHEN linting ALTER COLUMN TYPE THEN detect table rewrites")
     void alterColumnType(String sql, int expected) {
@@ -46,9 +45,12 @@ class AdvancedDefaultScriptLintersTest {
         AlterColumnTypeLinter configured = new AlterColumnTypeLinter();
         configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES, List.of("varchar", "numeric")));
 
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE varchar(200);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN b TYPE NUMERIC(12, 2);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN c TYPE bigint;")).hasSize(1);
+        assertThat(configured.lint(
+                "ALTER TABLE orders ALTER COLUMN a SET DATA TYPE varchar(200);")).isEmpty();
+        assertThat(configured.lint(
+                "ALTER TABLE orders ALTER COLUMN b SET DATA TYPE NUMERIC(12, 2);")).isEmpty();
+        assertThat(configured.lint(
+                "ALTER TABLE orders ALTER COLUMN c SET DATA TYPE bigint;")).hasSize(1);
     }
 
     @Test
@@ -58,7 +60,7 @@ class AdvancedDefaultScriptLintersTest {
         configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES, "character varying, text"));
 
         assertThat(configured.lint(
-                "ALTER TABLE orders ALTER COLUMN a TYPE character varying(200);")).isEmpty();
+                "ALTER TABLE orders ALTER COLUMN a SET DATA TYPE character varying(200);")).isEmpty();
     }
 
     @Test
@@ -68,13 +70,13 @@ class AdvancedDefaultScriptLintersTest {
         configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES,
                 List.of("varchar(100)", "char(10)", "numeric(12, 2)")));
 
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE varchar(100);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE varchar(250);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE char(10);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE character(20);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE numeric(12, 2);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE decimal(8, 2);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE text;")).hasSize(1);
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE varchar(100);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE varchar(250);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE char(10);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE character(20);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE numeric(12, 2);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE decimal(8, 2);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE text;")).hasSize(1);
     }
 
     @Test
@@ -84,10 +86,10 @@ class AdvancedDefaultScriptLintersTest {
         configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES,
                 "varchar(100), char(10), numeric(12, 2)"));
 
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE varchar(200);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE char(10);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE numeric(12, 2);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE date;")).hasSize(1);
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE varchar(200);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE char(10);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE numeric(12, 2);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE date;")).hasSize(1);
     }
 
     @Test
@@ -96,19 +98,9 @@ class AdvancedDefaultScriptLintersTest {
         AlterColumnTypeLinter configured = new AlterColumnTypeLinter();
         configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES, "varchar, char, numeric"));
 
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE character varying(100);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE character(10);")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a TYPE decimal(12, 2);")).isEmpty();
-    }
-
-    @Test
-    @DisplayName("GIVEN array type allowlist WHEN linting ALTER COLUMN TYPE THEN distinguish arrays from scalars")
-    void alterColumnType_arrayTypes() {
-        AlterColumnTypeLinter configured = new AlterColumnTypeLinter();
-        configured.configure(Map.of(AlterColumnTypeLinter.CONFIG_ALLOWED_TYPES, List.of("text[]")));
-
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN tags TYPE text[];")).isEmpty();
-        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN tags TYPE text;")).hasSize(1);
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE character varying(100);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE character(10);")).isEmpty();
+        assertThat(configured.lint("ALTER TABLE orders ALTER COLUMN a SET DATA TYPE decimal(12, 2);")).isEmpty();
     }
 
     @ParameterizedTest
@@ -119,7 +111,6 @@ class AdvancedDefaultScriptLintersTest {
             "ALTER TABLE orders ADD CONSTRAINT fk_customer FOREIGN KEY (customer_id) REFERENCES customers (id);|false",
             "ALTER TABLE orders ADD UNIQUE (order_number);|true",
             "ALTER TABLE orders ADD PRIMARY KEY (id);|true",
-            "ALTER TABLE orders ADD EXCLUDE USING gist (period WITH &&);|true",
             "ALTER TABLE orders ADD COLUMN total numeric;|false",
             "ALTER TABLE orders ADD CHECK (a > 0), ADD CONSTRAINT ck_b CHECK (b > 0);|true",
             "SELECT 'ALTER TABLE orders ADD CHECK (total >= 0)';|false",

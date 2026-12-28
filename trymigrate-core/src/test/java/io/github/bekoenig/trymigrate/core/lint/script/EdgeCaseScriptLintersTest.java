@@ -50,7 +50,7 @@ class EdgeCaseScriptLintersTest {
                 + "   ALTER TABLE customers ADD COLUMN status int NOT NULL;\n"
                 + "*/\n"
                 + "-- ALTER TABLE customers DROP COLUMN status;\n"
-                + "SELECT 'DROP TABLE legacy;', \"DROP TABLE quoted\", `DROP COLUMN`, [DROP TABLE bracket];";
+                + "SELECT 'DROP TABLE legacy;', \"DROP TABLE quoted\";";
 
         assertThat(dropTableOrColumn.lint(commented)).isEmpty();
         assertThat(addColumnNotNull.lint(commented)).isEmpty();
@@ -75,13 +75,10 @@ class EdgeCaseScriptLintersTest {
     }
 
     @Test
-    @DisplayName("GIVEN dollar-quoted function body with DDL WHEN linting THEN ignore body content")
-    void dollarQuotedFunctionBody() {
-        String sql = "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $body$\n"
-                + "BEGIN\n"
-                + "  EXECUTE 'DROP TABLE legacy';\n"
-                + "END\n"
-                + "$body$;";
+    @DisplayName("GIVEN SQL routine body containing DDL text WHEN linting THEN ignore string body content")
+    void quotedRoutineBody() {
+        String sql = "CREATE PROCEDURE archive_orders() LANGUAGE sql AS 'DROP TABLE legacy; "
+                + "EXECUTE prepared_stmt;';";
 
         assertThat(dropTableOrColumn.lint(sql)).isEmpty();
         assertThat(dynamicSql.lint(sql)).isEmpty();
@@ -127,10 +124,9 @@ class EdgeCaseScriptLintersTest {
         assertThat(transactionControl.lint("BEGIN /* explicit */;")).hasSize(1);
         assertThat(transactionControl.lint("-- BEGIN;\nSELECT 1;")).isEmpty();
         assertThat(transactionControl.lint(
-                "BEGIN\n/* sql server */ TRY\nSELECT 1;\nEND TRY\n"
-                        + "BEGIN CATCH\nSELECT 2;\nEND CATCH;")).isEmpty();
-        assertThat(transactionControl.lint(
                 "BEGIN\n/* atomic */ ATOMIC\nSELECT 1;\nEND;")).isEmpty();
+        assertThat(transactionControl.lint(
+                "CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC SELECT 1; END;")).isEmpty();
         assertThat(transactionControl.lint(
                 "SELECT 'BEGIN; COMMIT;';")).isEmpty();
     }

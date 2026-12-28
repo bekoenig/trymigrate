@@ -18,8 +18,6 @@ class ExpandedDefaultScriptLintersTest {
     private final AddColumnNotNullWithoutDefaultLinter addColumnNotNull = new AddColumnNotNullWithoutDefaultLinter();
     private final TransactionControlLinter transactionControl = new TransactionControlLinter();
     private final GrantAllOrPublicLinter grantAllOrPublic = new GrantAllOrPublicLinter();
-    private final SecurityDefinerWithoutSearchPathLinter securityDefiner =
-            new SecurityDefinerWithoutSearchPathLinter();
     private final DynamicSqlLinter dynamicSql = new DynamicSqlLinter();
 
     @ParameterizedTest
@@ -118,12 +116,11 @@ class ExpandedDefaultScriptLintersTest {
             "COMMIT;|true",
             "END;|true",
             "ROLLBACK;|true",
-            "ABORT;|true",
             "SAVEPOINT sp1;|true",
             "RELEASE SAVEPOINT sp1;|true",
             "SET TRANSACTION READ WRITE;|true",
             "SELECT 'COMMIT';|false",
-            "CREATE FUNCTION f() RETURNS trigger AS $$ BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;|false",
+            "CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC SELECT 1; END;|false",
     })
     @DisplayName("GIVEN SQL WHEN linting transaction control THEN detect transaction statements")
     void transactionControl(String sql, boolean expected) {
@@ -154,32 +151,12 @@ class ExpandedDefaultScriptLintersTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';|true",
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$ SELECT 1 $$;|false",
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog, public AS $$ SELECT 1 $$;|false",
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql SET search_path = public AS $$ SELECT 1 $$;|false",
-            "CREATE TABLE t (security int, definer int);|false",
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT 'SECURITY DEFINER' $$;|false",
-    })
-    @DisplayName("GIVEN SQL WHEN linting SECURITY DEFINER THEN require a fixed search_path")
-    void securityDefiner(String sql, boolean expected) {
-        List<ScriptLint> findings = securityDefiner.lint(sql);
-
-        assertThat(findings).hasSize(expected ? 1 : 0);
-        assertThat(securityDefiner.getId()).isEqualTo(SecurityDefinerWithoutSearchPathLinter.ID);
-        assertThat(securityDefiner.getSeverity()).isEqualTo(LintSeverity.high);
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "DO $$ BEGIN PERFORM 1; END $$;|true",
-            "EXECUTE IMMEDIATE 'DROP TABLE t';|true",
             "EXECUTE stmt;|true",
             "PREPARE p AS SELECT 1;|true",
-            "SELECT 'DO $$ BEGIN PERFORM 1; END $$';|false",
-            "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;|false",
+            "SELECT 'EXECUTE prepared_stmt';|false",
+            "CREATE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC SELECT 1; END;|false",
     })
-    @DisplayName("GIVEN SQL WHEN linting dynamic SQL THEN detect DO blocks and dynamic execution")
+    @DisplayName("GIVEN ANSI SQL WHEN linting dynamic SQL THEN detect prepared statement execution")
     void dynamicSql(String sql, boolean expected) {
         List<ScriptLint> findings = dynamicSql.lint(sql);
 

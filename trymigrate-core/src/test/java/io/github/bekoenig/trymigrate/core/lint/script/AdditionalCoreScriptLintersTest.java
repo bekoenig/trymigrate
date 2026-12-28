@@ -102,12 +102,10 @@ class AdditionalCoreScriptLintersTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "ALTER INDEX ux_orders_number RENAME TO ux_orders_order_number;|true",
-            "ALTER MATERIALIZED VIEW mv_orders RENAME TO mv_current_orders;|true",
             "ALTER VIEW v_orders RENAME TO v_current_orders;|true",
             "ALTER SEQUENCE seq_orders RENAME TO seq_order_numbers;|true",
             "ALTER TYPE order_state RENAME TO order_status;|true",
-            "ALTER TRIGGER trg_orders_audit ON orders RENAME TO trg_orders_history;|true",
-            "ALTER POLICY orders_owner ON orders RENAME TO orders_tenant;|true",
+            "ALTER TRIGGER trg_orders_audit RENAME TO trg_orders_history;|true",
             "ALTER FUNCTION archive_orders() RENAME TO archive_orders_v2;|true",
             "ALTER TABLE customers RENAME TO clients;|false",
             "ALTER TABLE customers RENAME COLUMN email TO email_address;|false",
